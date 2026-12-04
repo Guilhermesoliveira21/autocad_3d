@@ -1,0 +1,4 @@
+import { Html } from '@react-three/drei'
+import type { DimensionSettings, Room, Wall } from '../../types'
+import { formatMeasure } from './geometry'
+export function Dimensions3D({rooms,walls,settings}:{rooms:Room[];walls:Wall[];settings:DimensionSettings}){if(!settings.visible||!settings.show3D)return null;return <>{rooms.map(room=><Html key={room.id} center position={[room.x+room.width/2,.06,room.y+room.length/2]} distanceFactor={9} zIndexRange={[2,0]}><div className="dimension-3d-label"><b>{room.name}</b><span>{formatMeasure(room.width,settings)} × {formatMeasure(room.length,settings)}</span></div></Html>)}{walls.map(w=>{const length=Math.hypot(w.end.x-w.start.x,w.end.y-w.start.y);return <Html key={w.id} center position={[(w.start.x+w.end.x)/2,w.height+.12,(w.start.y+w.end.y)/2]} distanceFactor={10} zIndexRange={[2,0]}><div className="dimension-3d-wall">{formatMeasure(length,settings)} · h {formatMeasure(w.height,settings)}</div></Html>})}</>}

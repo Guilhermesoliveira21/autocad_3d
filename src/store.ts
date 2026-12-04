@@ -1,0 +1,191 @@
+import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
+import type { DimensionSettings, Door, FurnitureInstance, ManualMeasurement, Point, Project, Room, Selection, Tool, Wall, WallOpening, WallSettings, Window } from './types'
+import { getDefinition } from './features/furniture/catalog'
+import { getOpeningDefinition } from './features/construction/openingsCatalog'
+import { clampOpeningOffset, openingOverlap, wallLength } from './features/construction/openingGeometry'
+import { moveRoom, movementWarning, moveWallPerpendicular, resizeRoomSide, type RoomSide } from './features/movement/planMovement'
+import { replaceWallEndpoint, translateWall, updateConnectedWalls, validateWallGeometry, wallFromLengthAndAngle, type FixedEndpoint, type WallEndpoint } from './features/walls/wallGeometry'
+
+const uid = () => crypto.randomUUID()
+const now = () => new Date().toISOString()
+const emptyProject = (name = 'Projeto sem nome'): Project => ({ id: uid(), name, createdAt: now(), updatedAt: now(), walls: [], rooms: [], furniture: [], openings: [], measurements: [] })
+type Snapshot = Pick<Project, 'walls' | 'rooms' | 'furniture' | 'openings' | 'measurements'>
+export const DEFAULT_DIMENSION_SETTINGS: DimensionSettings = { visible: true, scope: 'all', mode: 'internal', showArea: true, showFurniture: true, showOpenings: true, show3D: true, lineColor: '#64736e', textColor: '#34443e', fontSize: 11, offset: .28, decimals: 2, unit: 'm' }
+export const DEFAULT_WALL_SETTINGS: WallSettings = { snapEnabled: true, angleIncrement: 15, lengthIncrement: .05, connectedMode: true }
+type Store = {
+  projects: Project[]; activeProjectId: string; selected: Selection; tool: Tool; snap: boolean; gridSize: number
+  dimensionSettings: DimensionSettings
+  wallSettings: WallSettings
+  history: Snapshot[]; future: Snapshot[]; lastSavedAt: string
+  interactionSnapshot: Snapshot | null; movementWarning: string
+  setTool: (tool: Tool) => void; setSelected: (selected: Selection) => void; setSnap: (snap: boolean) => void
+  updateWallSettings: (patch: Partial<WallSettings>) => void
+  addWall: (start: Point, end: Point) => void; addRoom: (room: Omit<Room, 'id' | 'name' | 'color' | 'floor'>) => void
+  updateWall: (id: string, patch: Partial<Wall>) => void; updateRoom: (id: string, patch: Partial<Room>) => void
+  addFurniture: (definitionId: string, x?: number, y?: number) => void; updateFurniture: (id: string, patch: Partial<FurnitureInstance>) => void
+  bringFurniture: (id: string, direction: 'front' | 'back') => void
+  addOpening: (definitionId: string, x?: number, y?: number) => { ok: boolean; message: string }; updateOpening: (id: string, patch: Partial<WallOpening>) => void
+  addMeasurement: (start: Point, end: Point) => void; updateDimensionSettings: (patch: Partial<DimensionSettings>) => void
+  removeSelected: () => void; duplicateSelected: () => void; moveSelected: (dx: number, dy: number) => void
+  beginInteraction: () => void; previewRoomMove: (id: string, x: number, y: number) => void
+  previewRoomResize: (id: string, side: RoomSide, coordinate: number) => void
+  previewWallMove: (id: string, dx: number, dy: number) => void
+  previewWallEndpoint: (id: string, endpoint: WallEndpoint, point: Point, connected: boolean) => void
+  previewWallTranslate: (id: string, dx: number, dy: number, connected: boolean) => void
+  setWallMetrics: (id: string, length: number, angle: number, fixed: FixedEndpoint, connected: boolean) => boolean
+  commitInteraction: () => void; cancelInteraction: () => void; clearMovementWarning: () => void
+  undo: () => void; redo: () => void; newProject: () => void; openProject: (id: string) => void
+  renameProject: (name: string) => void; deleteProject: (id: string) => void; duplicateProject: (id: string) => void
+  importProject: (project: Project) => void
+}
+const initial = emptyProject('Casa dos sonhos')
+const snapshot = (p: Project): Snapshot => structuredClone({ walls: p.walls, rooms: p.rooms, furniture: p.furniture ?? [], openings: p.openings ?? [], measurements: p.measurements ?? [] })
+
+export const usePlanStore = create<Store>()(persist((set, get) => {
+  const mutate = (fn: (p: Project) => Project) => set((s) => {
+    const current = s.projects.find((p) => p.id === s.activeProjectId)
+    if (!current) return s
+    const updated = { ...fn(current), updatedAt: now() }
+    return { projects: s.projects.map((p) => p.id === updated.id ? updated : p), history: [...s.history.slice(-49), snapshot(current)], future: [], lastSavedAt: now() }
+  })
+  return {
+    projects: [initial], activeProjectId: initial.id, selected: null, tool: 'select', snap: true, gridSize: 40, dimensionSettings: DEFAULT_DIMENSION_SETTINGS, wallSettings: DEFAULT_WALL_SETTINGS,
+    history: [], future: [], lastSavedAt: now(), interactionSnapshot: null, movementWarning: '',
+    setTool: (tool) => set({ tool }), setSelected: (selected) => set({ selected }), setSnap: (snap) => set({ snap }),
+    updateDimensionSettings: (patch) => set(s => ({ dimensionSettings: { ...s.dimensionSettings, ...patch } })),
+    updateWallSettings: (patch) => set(s => ({ wallSettings: { ...s.wallSettings, ...patch } })),
+    beginInteraction: () => set(s => {
+      if (s.interactionSnapshot) return s
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      return current ? { interactionSnapshot: snapshot(current), movementWarning: '' } : s
+    }),
+    previewRoomMove: (roomId, x, y) => set(s => {
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      if (!current) return s
+      const updated = moveRoom(current, roomId, x, y)
+      return { projects: s.projects.map(p => p.id === updated.id ? updated : p) }
+    }),
+    previewRoomResize: (roomId, side, coordinate) => set(s => {
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      if (!current) return s
+      const updated = resizeRoomSide(current, roomId, side, coordinate)
+      return { projects: s.projects.map(p => p.id === updated.id ? updated : p) }
+    }),
+    previewWallMove: (wallId, dx, dy) => set(s => {
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      if (!current) return s
+      const updated = moveWallPerpendicular(current, wallId, dx, dy)
+      return { projects: s.projects.map(p => p.id === updated.id ? updated : p) }
+    }),
+    previewWallEndpoint: (wallId, endpoint, point, connected) => set(s => {
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      if (!current) return s
+      const updated = replaceWallEndpoint(current, wallId, endpoint, point, connected)
+      return { projects: s.projects.map(p => p.id === updated.id ? updated : p) }
+    }),
+    previewWallTranslate: (wallId, dx, dy, connected) => set(s => {
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      if (!current) return s
+      const updated = translateWall(current, wallId, dx, dy, connected)
+      return { projects: s.projects.map(p => p.id === updated.id ? updated : p) }
+    }),
+    setWallMetrics: (wallId, length, angle, fixed, connected) => {
+      const state = get(), project = state.projects.find(p => p.id === state.activeProjectId), wall = project?.walls.find(item => item.id === wallId)
+      if (!project || !wall) return false
+      const nextWall = wallFromLengthAndAngle(wall, length, angle, fixed)
+      const error = validateWallGeometry(project, nextWall)
+      if (error) { set({ movementWarning: error }); return false }
+      mutate(p => {
+        const oldPoint = fixed === 'start' ? wall.end : wall.start
+        const newPoint = fixed === 'start' ? nextWall.end : nextWall.start
+        let next = { ...p, walls: p.walls.map(item => item.id === wallId ? nextWall : item) }
+        if (connected) next = updateConnectedWalls(next, wallId, oldPoint, newPoint)
+        return next
+      })
+      return true
+    },
+    commitInteraction: () => set(s => {
+      const before = s.interactionSnapshot
+      const current = s.projects.find(p => p.id === s.activeProjectId)
+      if (!before || !current) return { interactionSnapshot: null }
+      const changed = JSON.stringify(before) !== JSON.stringify(snapshot(current))
+      const timestamp = now()
+      return {
+        interactionSnapshot: null,
+        movementWarning: movementWarning(current),
+        ...(changed ? {
+          projects: s.projects.map(p => p.id === current.id ? { ...p, updatedAt: timestamp } : p),
+          history: [...s.history.slice(-49), before],
+          future: [],
+          lastSavedAt: timestamp,
+        } : {}),
+      }
+    }),
+    cancelInteraction: () => set(s => {
+      const before = s.interactionSnapshot
+      if (!before) return s
+      return {
+        interactionSnapshot: null,
+        movementWarning: '',
+        projects: s.projects.map(p => p.id === s.activeProjectId ? { ...p, ...structuredClone(before) } : p),
+      }
+    }),
+    clearMovementWarning: () => set({ movementWarning: '' }),
+    addWall: (start, end) => mutate((p) => ({ ...p, walls: [...p.walls, { id: uid(), name: `Parede ${p.walls.length + 1}`, start, end, thickness: .15, height: 2.7, color: '#d8d5cd', material: 'Alvenaria' }] })),
+    addRoom: (room) => mutate((p) => ({ ...p, rooms: [...p.rooms, { ...room, id: uid(), name: `Cômodo ${p.rooms.length + 1}`, color: '#dce8e5', floor: 'Madeira natural' }] })),
+    updateWall: (wallId, patch) => mutate((p) => ({ ...p, walls: p.walls.map((w) => w.id === wallId ? { ...w, ...patch } : w) })),
+    updateRoom: (roomId, patch) => mutate((p) => ({ ...p, rooms: p.rooms.map((r) => r.id === roomId ? { ...r, ...patch } : r) })),
+    addFurniture: (definitionId, px, py) => { const def = getDefinition(definitionId); if (!def) return; let createdId = ''; mutate((p) => { const selectedRoom = get().selected?.type === 'room' ? p.rooms.find(r => r.id === get().selected?.id) : undefined; const x = px ?? (selectedRoom ? selectedRoom.x + selectedRoom.width / 2 : 2), y = py ?? (selectedRoom ? selectedRoom.y + selectedRoom.length / 2 : 2); const room = p.rooms.find(r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.length); createdId = uid(); const furniture: FurnitureInstance = { id: createdId, definitionId, roomId: room?.id ?? null, name: def.name, category: def.category, x, y, width: def.defaultWidth, depth: def.defaultDepth, height: def.defaultHeight, elevation: def.defaultElevation, rotation: 0, color: def.defaultColor, secondaryColor: def.secondaryColor, material: def.material, price: 0, notes: '', productUrl: '', locked: false, lockAspectRatio: true, flipX: false, flipY: false, zIndex: p.furniture.length, placementType: def.placementType, parentId: null, texture: '', customProperties: {} }; return { ...p, furniture: [...p.furniture, furniture] } }); set({ selected: { type: 'furniture', id: createdId }, tool: 'select' }) },
+    updateFurniture: (furnitureId, patch) => mutate((p) => ({ ...p, furniture: p.furniture.map((f) => { if (f.id !== furnitureId) return f; const x = patch.x ?? f.x, y = patch.y ?? f.y; const room = (patch.x !== undefined || patch.y !== undefined) ? p.rooms.find(r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.length) : undefined; return { ...f, ...patch, ...(patch.x !== undefined || patch.y !== undefined ? { roomId: room?.id ?? null } : {}) } }) })),
+    bringFurniture: (furnitureId, direction) => mutate((p) => ({ ...p, furniture: p.furniture.map((f) => f.id === furnitureId ? { ...f, zIndex: direction === 'front' ? Math.max(...p.furniture.map(i => i.zIndex), 0) + 1 : Math.min(...p.furniture.map(i => i.zIndex), 0) - 1 } : f) })),
+    addOpening: (definitionId, x, y) => {
+      const def = getOpeningDefinition(definitionId), state = get(), project = state.projects.find(p => p.id === state.activeProjectId)
+      if (!def || !project || !project.walls.length) return { ok: false, message: 'Desenhe uma parede antes de instalar a abertura.' }
+      const preferredWall = state.selected?.type === 'wall' ? project.walls.find(w => w.id === state.selected?.id) : undefined
+      let best: { wall: Wall; offset: number; distance: number } | undefined
+      for (const wall of preferredWall && x === undefined ? [preferredWall] : project.walls) {
+        const dx = wall.end.x-wall.start.x, dy = wall.end.y-wall.start.y, lengthSq = dx*dx+dy*dy
+        if (!lengthSq) continue
+        const px = x ?? (wall.start.x+wall.end.x)/2, py = y ?? (wall.start.y+wall.end.y)/2
+        const offset = Math.max(0,Math.min(1,((px-wall.start.x)*dx+(py-wall.start.y)*dy)/lengthSq))
+        const distance = Math.hypot(px-(wall.start.x+dx*offset),py-(wall.start.y+dy*offset))
+        if (!best || distance < best.distance) best = { wall, offset, distance }
+      }
+      if (!best || (x !== undefined && best.distance > .75)) return { ok: false, message: 'Aproxime o item de uma parede.' }
+      const length = Math.hypot(best.wall.end.x-best.wall.start.x,best.wall.end.y-best.wall.start.y)
+      if (def.width+.1 > length) return { ok: false, message: 'A parede é menor que a abertura escolhida.' }
+      const margin = def.width/(2*length)+.025/length, offset = Math.max(margin,Math.min(1-margin,best.offset))
+      const overlap = (project.openings??[]).some(o => o.wallId === best!.wall.id && Math.abs(o.offset-offset)*length < (o.width+def.width)/2+.04)
+      if (overlap) return { ok: false, message: 'Já existe uma abertura nessa posição.' }
+      const base = { id: uid(), definitionId, wallId: best.wall.id, name: def.name, model: def.model, width: def.width, height: def.height, depth: best.wall.thickness, offset, sillHeight: def.sillHeight, material: def.material, color: def.color, leaves: def.leaves, price: 0, notes: '' }
+      const created: WallOpening = def.kind === 'door' ? { ...base, kind: 'door', openingType: def.model.includes('Desliz') ? 'sliding' : def.model.includes('Pivot') ? 'pivot' : 'swing', openingSide: 'left', openingDirection: 'inside', openAngle: 0 } as Door : { ...base, kind: 'window', openingType: def.model.includes('Fixa') ? 'fixed' : def.model.includes('Maxim') ? 'awning' : 'sliding', glassType: 'clear', transparency: .38 } as Window
+      mutate(p => ({ ...p, openings: [...(p.openings??[]), created] })); set({ selected: { type: created.kind, id: created.id }, tool: 'select' })
+      return { ok: true, message: `${def.name} instalada.` }
+    },
+    updateOpening: (openingId, patch) => {
+      const state=get(),project=state.projects.find(p=>p.id===state.activeProjectId),opening=project?.openings.find(item=>item.id===openingId),wall=opening&&project?.walls.find(item=>item.id===opening.wallId)
+      if(!project||!opening||!wall)return
+      const candidate={...opening,...patch} as WallOpening,length=wallLength(wall)
+      if(!Number.isFinite(candidate.width)||candidate.width<=0||candidate.width+.1>length){set({movementWarning:'A abertura não cabe no comprimento disponível da parede.'});return}
+      if(!Number.isFinite(candidate.height)||candidate.height<=0||candidate.sillHeight<0||candidate.sillHeight+candidate.height>wall.height+.001){set({movementWarning:'A altura da abertura ultrapassa os limites da parede.'});return}
+      const offset=clampOpeningOffset(candidate.offset,candidate.width,length)
+      if(openingOverlap(project.openings,candidate.wallId,offset,candidate.width,length,candidate.id)){set({movementWarning:'A abertura colidiria com outra porta ou janela.'});return}
+      mutate(p=>({...p,openings:p.openings.map(item=>item.id===openingId?{...candidate,offset}:item)}))
+    },
+    addMeasurement: (start, end) => { const measurement: ManualMeasurement = { id: uid(), start, end }; mutate(p => ({ ...p, measurements: [...(p.measurements??[]), measurement] })); set({ selected: { type: 'measurement', id: measurement.id } }) },
+    removeSelected: () => { const sel = get().selected; if (!sel) return; mutate((p) => sel.type === 'wall' ? { ...p, walls: p.walls.filter((w) => w.id !== sel.id), openings: p.openings.filter(o => o.wallId !== sel.id) } : sel.type === 'room' ? { ...p, rooms: p.rooms.filter((r) => r.id !== sel.id), furniture: p.furniture.map(f => f.roomId === sel.id ? { ...f, roomId: null } : f) } : sel.type === 'furniture' ? { ...p, furniture: p.furniture.filter(f => f.id !== sel.id) } : sel.type === 'measurement' ? { ...p, measurements: p.measurements.filter(m=>m.id!==sel.id) } : { ...p, openings: p.openings.filter(o => o.id !== sel.id) }); set({ selected: null }) },
+    duplicateSelected: () => { const sel = get().selected; if (!sel) return; let newSelection: Selection = null; mutate((p) => { if (sel.type === 'door' || sel.type === 'window') { const src = p.openings.find(o => o.id === sel.id); if (!src) return p; const copy = { ...src, id: uid(), name: `${src.name} cópia`, offset: Math.min(.95,src.offset+.12) }; newSelection = { type: copy.kind, id: copy.id }; return { ...p, openings: [...p.openings,copy] } } if (sel.type === 'furniture') { const src = p.furniture.find(f => f.id === sel.id); if (!src) return p; const copy = { ...src, id: uid(), name: `${src.name} cópia`, x: src.x + .25, y: src.y + .25, zIndex: src.zIndex + 1 }; newSelection = { type: 'furniture', id: copy.id }; return { ...p, furniture: [...p.furniture, copy] } } if (sel.type === 'room') { const src = p.rooms.find((r) => r.id === sel.id); return src ? { ...p, rooms: [...p.rooms, { ...src, id: uid(), name: `${src.name} cópia`, x: src.x + .3, y: src.y + .3 }] } : p } const src = p.walls.find((w) => w.id === sel.id); return src ? { ...p, walls: [...p.walls, { ...src, id: uid(), name: `${src.name} cópia`, start: { x: src.start.x + .3, y: src.start.y + .3 }, end: { x: src.end.x + .3, y: src.end.y + .3 } }] } : p }); if (newSelection) set({ selected: newSelection }) },
+    moveSelected: (dx, dy) => { const s = get(); const p = s.projects.find(p => p.id === s.activeProjectId), sel = s.selected; if (!p || !sel) return; if (sel.type === 'door' || sel.type === 'window') { const o=p.openings.find(o=>o.id===sel.id),w=o&&p.walls.find(w=>w.id===o.wallId); if(o&&w){const len=Math.hypot(w.end.x-w.start.x,w.end.y-w.start.y);s.updateOpening(o.id,{offset:Math.max(o.width/(2*len),Math.min(1-o.width/(2*len),o.offset+(dx||dy)/len))})} } else if (sel.type === 'furniture') { const f = p.furniture.find(f => f.id === sel.id); if (f && !f.locked) s.updateFurniture(sel.id, { x: f.x + dx, y: f.y + dy }) } else if (sel.type === 'room') { const r = p.rooms.find(r => r.id === sel.id); if (r) s.updateRoom(sel.id, { x: r.x + dx, y: r.y + dy }) } else { const w = p.walls.find(w => w.id === sel.id); if (w) s.updateWall(sel.id, { start: { x: w.start.x + dx, y: w.start.y + dy }, end: { x: w.end.x + dx, y: w.end.y + dy } }) } },
+    undo: () => set((s) => { const current = s.projects.find(p => p.id === s.activeProjectId), previous = s.history.at(-1); if (!current || !previous) return s; return { projects: s.projects.map(p => p.id === current.id ? { ...p, ...structuredClone(previous), updatedAt: now() } : p), history: s.history.slice(0, -1), future: [snapshot(current), ...s.future], selected: null } }),
+    redo: () => set((s) => { const current = s.projects.find(p => p.id === s.activeProjectId), next = s.future[0]; if (!current || !next) return s; return { projects: s.projects.map(p => p.id === current.id ? { ...p, ...structuredClone(next), updatedAt: now() } : p), history: [...s.history, snapshot(current)], future: s.future.slice(1), selected: null } }),
+    newProject: () => set((s) => { const p = emptyProject(`Projeto ${s.projects.length + 1}`); return { projects: [...s.projects, p], activeProjectId: p.id, selected: null, history: [], future: [] } }),
+    openProject: (activeProjectId) => set({ activeProjectId, selected: null, history: [], future: [] }),
+    renameProject: (name) => set((s) => ({ projects: s.projects.map(p => p.id === s.activeProjectId ? { ...p, name, updatedAt: now() } : p) })),
+    deleteProject: (projectId) => set((s) => { if (s.projects.length === 1) return s; const projects = s.projects.filter(p => p.id !== projectId); return { projects, activeProjectId: s.activeProjectId === projectId ? projects[0].id : s.activeProjectId, selected: null } }),
+    duplicateProject: (projectId) => set((s) => { const source = s.projects.find(p => p.id === projectId); if (!source) return s; const copy = { ...structuredClone(source), id: uid(), name: `${source.name} — cópia`, createdAt: now(), updatedAt: now() }; return { projects: [...s.projects, copy], activeProjectId: copy.id, selected: null } }),
+    importProject: (project) => set((s) => { const p = { ...project, furniture: project.furniture ?? [], openings: project.openings ?? [], measurements: project.measurements ?? [], id: uid(), name: `${project.name} — importado`, updatedAt: now() }; return { projects: [...s.projects, p], activeProjectId: p.id, selected: null } }),
+  }
+}, { name: 'arqplan-projects', version: 5, storage: createJSONStorage(() => localStorage), migrate: (persisted: unknown) => { const state = persisted as Store; return { ...state, dimensionSettings: state.dimensionSettings ?? DEFAULT_DIMENSION_SETTINGS, wallSettings: state.wallSettings ?? DEFAULT_WALL_SETTINGS, projects: state.projects.map(p => ({ ...p, walls: p.walls.map(w => ({ ...w, material: w.material ?? 'Alvenaria' })), furniture: p.furniture ?? [], openings: p.openings ?? [], measurements: p.measurements ?? [] })) } }, partialize: (s) => ({ projects: s.projects, activeProjectId: s.activeProjectId, snap: s.snap, gridSize: s.gridSize, lastSavedAt: s.lastSavedAt, dimensionSettings: s.dimensionSettings, wallSettings: s.wallSettings }) }))
+
+export const activeProject = (s: Store) => s.projects.find((p) => p.id === s.activeProjectId) ?? s.projects[0]
