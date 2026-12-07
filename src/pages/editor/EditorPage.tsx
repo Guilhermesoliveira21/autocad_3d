@@ -1,0 +1,16 @@
+import { useEffect, useMemo } from 'react'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import AppRoot from '@/AppRoot'
+import { paths } from '@/app/router/paths'
+import { usePlanStore } from '@/store'
+
+export default function EditorPage({ preview = false }: { preview?: boolean }) {
+  const { projectId } = useParams(), location = useLocation(), navigate = useNavigate()
+  const projects = usePlanStore(state => state.projects), openProject = usePlanStore(state => state.openProject)
+  const project = useMemo(() => projects.find(item => item.id === projectId), [projects, projectId])
+  const view = location.pathname.endsWith('/3d') ? '3d' : '2d'
+  useEffect(() => { if (projectId && project) openProject(projectId) }, [openProject, project, projectId])
+  if (!projectId || !project) return <Navigate replace to={paths.projects} />
+  if (preview) return <div className="preview-mode"><div className="preview-notice">Visualização do projeto · <button onClick={() => navigate(paths.editor(projectId))}>Abrir editor</button></div><AppRoot initialView="3d" /></div>
+  return <AppRoot initialView={view} onViewChange={next => navigate(paths.editor(projectId, next), { replace: true })} />
+}

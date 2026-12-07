@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type Konva from 'konva'
-import { Line, Rect, Text } from 'react-konva'
+import { Group, Line, Rect, Text } from 'react-konva'
 import { usePlanStore } from '../../store'
 import type { DimensionSettings, Point, Room } from '../../types'
 import { PPM, roomArea, roomPerimeter } from '../dimensions/geometry'
@@ -24,6 +24,8 @@ const worldPointer = (stage: Konva.Stage): Point | null => {
 }
 
 const sideCursor = (side: RoomSide) => side === 'top' || side === 'bottom' ? 'ns-resize' : 'ew-resize'
+
+function FloorDrawing({room}:{room:Room}){const floor=room.floorFinish;if(!floor)return null;const width=room.width*PPM,height=room.length*PPM,extent=Math.hypot(width,height)*1.5,tileW=Math.max(4,floor.tileWidth*PPM),tileH=Math.max(4,floor.tileLength*PPM),vertical=[],horizontal=[];for(let x=-extent;x<=extent;x+=tileW)vertical.push(<Line key={`v-${x}`} points={[x,-extent,x,extent]} stroke={floor.groutColor} strokeWidth={Math.max(.5,floor.groutWidth*PPM)} listening={false}/>);for(let y=-extent;y<=extent;y+=tileH)horizontal.push(<Line key={`h-${y}`} points={[-extent,y,extent,y]} stroke={floor.groutColor} strokeWidth={Math.max(.5,floor.groutWidth*PPM)} listening={false}/>);return <Group clipX={room.x*PPM} clipY={room.y*PPM} clipWidth={width} clipHeight={height} listening={false}><Rect x={room.x*PPM} y={room.y*PPM} width={width} height={height} fill={floor.color} listening={false}/><Group x={(room.x+room.width/2)*PPM} y={(room.y+room.length/2)*PPM} rotation={floor.rotation} listening={false}>{vertical}{horizontal}</Group></Group>}
 
 export function MovableRoomElement({ room, scale, settings, onDimensionEdit }: Props) {
   const selected = usePlanStore((state) => state.selected?.type === 'room' && state.selected.id === room.id)
@@ -60,18 +62,19 @@ export function MovableRoomElement({ room, scale, settings, onDimensionEdit }: P
 
   return (
     <>
+      <FloorDrawing room={room}/>
       <Rect
         ref={roomNode}
         x={room.x * PPM}
         y={room.y * PPM}
         width={room.width * PPM}
         height={room.length * PPM}
-        fill={room.color}
+        fill={room.floorFinish ? 'rgba(255,255,255,0.001)' : room.color}
         stroke={selected ? '#ef6c32' : '#93a19b'}
         strokeWidth={(selected ? 3 : 1.5) / scale}
         draggable={tool === 'select'}
-        onClick={(event) => { event.cancelBubble = true; setSelected({ type: 'room', id: room.id }) }}
-        onTap={() => setSelected({ type: 'room', id: room.id })}
+        onClick={(event) => { if(tool==='select'){event.cancelBubble = true; setSelected({ type: 'room', id: room.id })} }}
+        onTap={() => {if(tool==='select')setSelected({ type: 'room', id: room.id })}}
         onMouseEnter={() => { if (tool === 'select') setCursor('move') }}
         onMouseLeave={() => { if (!activeSide) setCursor('default') }}
         onDragStart={(event) => {

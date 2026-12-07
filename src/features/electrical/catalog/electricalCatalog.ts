@@ -1,0 +1,48 @@
+import type { ElectricalDefinition } from '../../../types'
+
+const item = (id: string, name: string, category: ElectricalDefinition['category'], kind: ElectricalDefinition['kind'], symbol: string, voltage=127, amperage=10, modules=1, elevation=.3): ElectricalDefinition => ({ id, name, category, kind, symbol, voltage, amperage, modules, elevation, width: kind === 'panel' ? .4 : .09, height: kind === 'panel' ? .5 : .12, color: kind === 'infrastructure' ? '#7c5c3e' : '#f5f5f2', material: kind === 'panel' ? 'Metal' : 'Policarbonato' })
+
+export const ELECTRICAL_CATALOG: ElectricalDefinition[] = [
+  item('outlet-10a','Tomada simples 10 A','Tomadas','outlet','T',127,10),
+  item('outlet-20a','Tomada simples 20 A','Tomadas','outlet','T20',127,20),
+  item('outlet-double','Tomada dupla','Tomadas','outlet','2T',127,10,2),
+  item('outlet-triple','Tomada tripla','Tomadas','outlet','3T',127,10,3),
+  item('outlet-127v','Tomada 127 V','Tomadas','outlet','127',127,10),
+  item('outlet-220v','Tomada 220 V','Tomadas','outlet','220',220,20),
+  item('outlet-usb','Tomada USB','Tomadas','outlet','USB',127,10,2),
+  item('outlet-usbc','Tomada USB-C','Tomadas','outlet','C',127,10,2),
+  item('outlet-floor','Tomada de piso','Tomadas','outlet','TP',127,20,1,0),
+  item('outlet-counter','Tomada de bancada','Tomadas','outlet','TB',127,20,2,1.1),
+  item('outlet-external','Tomada externa','Tomadas','outlet','TE',127,20,1,.6),
+  item('outlet-tv','Tomada para televisão','Tomadas','outlet','TV',127,10,2,.3),
+  item('outlet-fridge','Tomada para geladeira','Tomadas','equipment','GEL',127,20,1,1.2),
+  item('outlet-microwave','Tomada para micro-ondas','Tomadas','equipment','MO',127,20,1,1.3),
+  item('outlet-oven','Tomada para forno','Tomadas','equipment','FO',220,20,1,.6),
+  item('outlet-cooktop','Tomada para cooktop','Tomadas','equipment','CK',220,20,1,.6),
+  item('outlet-washer','Tomada para máquina de lavar','Tomadas','equipment','ML',220,20,1,1.2),
+  item('point-ac','Ponto para ar-condicionado','Climatização','climate','AC',220,20,1,2.2),
+  item('point-shower','Ponto para chuveiro elétrico','Equipamentos','equipment','CH',220,32,1,2.2),
+  item('switch-simple','Interruptor simples','Interruptores','switch','S',127,10,1,1.1),
+  item('switch-double','Interruptor duplo','Interruptores','switch','2S',127,10,2,1.1),
+  item('switch-triple','Interruptor triplo','Interruptores','switch','3S',127,10,3,1.1),
+  item('switch-parallel','Interruptor paralelo','Interruptores','switch','SP',127,10,1,1.1),
+  item('switch-intermediate','Interruptor intermediário','Interruptores','switch','SI',127,10,1,1.1),
+  item('switch-outlet','Interruptor com tomada','Interruptores','switch','S+T',127,10,2,1.1),
+  item('switch-smart','Interruptor inteligente','Interruptores','switch','SW',127,10,1,1.1),
+  item('switch-dimmer','Dimmer','Interruptores','switch','D',127,10,1,1.1),
+  item('switch-touch','Interruptor touch','Interruptores','switch','ST',127,10,1,1.1),
+  item('sensor-presence','Sensor de presença','Interruptores','switch','PIR',127,10,1,2.2),
+  item('light-ceiling','Ponto de iluminação','Iluminação','light','L',127,10,1,2.7),
+  item('comm-rj45','Ponto de internet RJ45','Comunicação','communication','RJ',0,0,1,.3),
+  item('comm-tv','Ponto de televisão','Comunicação','communication','TV',0,0,1,.3),
+  item('comm-phone','Ponto de telefone','Comunicação','communication','TEL',0,0,1,.3),
+  item('comm-intercom','Ponto de interfone','Comunicação','communication','INT',12,1,1,1.5),
+  item('comm-router','Ponto para roteador','Comunicação','communication','WiFi',127,10,2,1.5),
+  item('comm-camera','Ponto para câmera','Comunicação','communication','CAM',12,2,1,2.2),
+  item('comm-bell','Ponto para campainha','Comunicação','communication','CB',12,1,1,1.5),
+  item('comm-automation','Ponto de automação','Comunicação','communication','AUT',12,2,1,1.1),
+  item('panel-main','Quadro de distribuição','Quadros elétricos','panel','QD',220,63,24,1.5),
+  item('conduit-point','Ponto de eletroduto','Infraestrutura','infrastructure','E',0,0,1,.3),
+]
+
+export const getElectricalDefinition = (id: string) => ELECTRICAL_CATALOG.find(item => item.id === id)

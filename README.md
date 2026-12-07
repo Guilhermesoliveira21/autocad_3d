@@ -1,32 +1,80 @@
-# React + TypeScript + Vite
+# ArqPlan Studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**Seu projeto. Infinitas possibilidades.**
 
-Currently, two official plugins are available:
+Plataforma web para criação de plantas arquitetônicas em 2D, visualização em 3D e planejamento de ambientes. Atende arquitetos, engenheiros, designers, estudantes, escritórios e pessoas planejando reformas.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+> Estado atual: demonstração local. Não há autenticação de servidor, cobrança ou armazenamento em nuvem.
 
-## React Compiler
+## Recursos implementados
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Editor 2D com paredes, cômodos, medidas e movimentação;
+- visualização 3D com React Three Fiber;
+- portas, janelas, mobiliário, móveis planejados, pisos e materiais;
+- pontos elétricos, undo/redo e persistência local;
+- texturas e arquivos de materiais no IndexedDB;
+- importação e exportação JSON;
+- landing page, autenticação demonstrativa e dashboard;
+- URLs individuais e lazy loading por área.
 
-## Expanding the Oxlint configuration
+## Tecnologias
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+React 19, TypeScript, Vite, React Router, Zustand, React Konva, Three.js, React Three Fiber, React Hook Form, Zod, TanStack Query, Axios, Lucide e Vitest.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Arquitetura
+
+```text
+src/
+├── app/             # bootstrap, providers, rotas e configurações
+├── layouts/         # layouts público e dashboard
+├── pages/           # páginas públicas, auth, dashboard e editor
+├── features/        # domínios do editor
+├── shared/          # componentes transversais
+├── services/        # integrações e infraestrutura
+├── styles/          # identidade visual da plataforma
+├── tests/           # testes unitários
+├── store.ts         # estado atual (migração incremental)
+└── AppRoot.tsx       # shell do editor (extração incremental)
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+O alias `@/` aponta para `src/`. A persistência existente usa a chave `arqplan-projects` e possui migração versionada; não altere essa chave sem migração compatível.
+
+## Execução local
+
+Requisitos: Node.js compatível com Vite 8 e npm.
+
+```bash
+npm install
+copy .env.example .env
+npm run dev
+```
+
+Nunca coloque segredos em variáveis `VITE_`: elas entram no bundle do navegador. Consulte `.env.example` para a configuração pública.
+
+## Qualidade
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+## Deploy
+
+O build gera `dist/`. O `vercel.json` encaminha rotas diretas para `index.html`, permitindo atualizar URLs como `/editor/:projectId/2d`.
+
+## Convenções
+
+- Componentes em PascalCase e funções em camelCase;
+- regras de domínio fora da interface sempre que extraídas;
+- mudanças no modelo persistido exigem versão e migração;
+- não usar `any` para contornar erros de tipagem.
+
+## Limitações e roadmap
+
+- `AppRoot.tsx` e `store.ts` ainda concentram responsabilidades e serão divididos incrementalmente;
+- autenticação, colaboração, assinaturas, Stripe e nuvem dependem do futuro back-end;
+- templates, galeria e configurações têm rotas preparadas, ainda sem serviços reais;
+- o chunk de sombras do Three.js ainda deve ser otimizado;
+- faltam testes de componente e E2E para os fluxos completos do editor.

@@ -1,0 +1,37 @@
+import { getDefinition } from '@/features/furniture/catalog'
+import type { ElectricalPoint, FloorFinish, FurnitureInstance, Project, Room, Wall, WallOpening } from '@/types'
+import type { ArchitecturalStyle, ProjectTemplate, TemplateAccess, TemplateCategory } from '../types/template.types'
+
+const floor: FloorFinish = { materialId: 'template-wood', name: 'Madeira natural', color: '#d8c5a8', textureAssetId: null, tileWidth: .2, tileLength: 1.2, thickness: .012, finish: 'Acetinado', groutColor: '#c3ad8e', groutWidth: .002, rotation: 0, pattern: 'brick', brightness: 1, roughness: .55, pricePerSquareMeter: 0 }
+const now = '2026-12-05T12:00:00.000Z'
+type Spec = { id: string; name: string; description: string; category: TemplateCategory; area: number; bedrooms: number; bathrooms: number; style: ArchitecturalStyle; access: TemplateAccess; featured?: boolean }
+
+const specs: Spec[] = [
+  { id: 'studio-25', name: 'Studio de 25 m²', description: 'Planta compacta com ambiente integrado e banheiro privativo.', category: 'Studios', area: 25, bedrooms: 0, bathrooms: 1, style: 'Minimalista', access: 'free', featured: true },
+  { id: 'apartment-35', name: 'Apartamento de 35 m²', description: 'Apartamento compacto com dormitório e sala integrada.', category: 'Apartamentos', area: 35, bedrooms: 1, bathrooms: 1, style: 'Escandinavo', access: 'free' },
+  { id: 'apartment-45', name: 'Apartamento de 45 m²', description: 'Layout eficiente para um dormitório e home office.', category: 'Apartamentos', area: 45, bedrooms: 1, bathrooms: 1, style: 'Japandi', access: 'free', featured: true },
+  { id: 'apartment-50', name: 'Apartamento de 50 m²', description: 'Dois dormitórios e área social integrada.', category: 'Apartamentos', area: 50, bedrooms: 2, bathrooms: 1, style: 'Moderno', access: 'academic' },
+  { id: 'apartment-60', name: 'Apartamento de 60 m²', description: 'Planta residencial equilibrada com dois dormitórios.', category: 'Apartamentos', area: 60, bedrooms: 2, bathrooms: 1, style: 'Contemporâneo', access: 'free' },
+  { id: 'apartment-70', name: 'Apartamento de 70 m²', description: 'Suíte, dormitório e cozinha integrada.', category: 'Apartamentos', area: 70, bedrooms: 2, bathrooms: 2, style: 'Moderno', access: 'premium' },
+  { id: 'apartment-90', name: 'Apartamento de 90 m²', description: 'Três dormitórios e área social generosa.', category: 'Apartamentos', area: 90, bedrooms: 3, bathrooms: 2, style: 'Luxuoso', access: 'premium', featured: true },
+  { id: 'house-60', name: 'Casa térrea de 60 m²', description: 'Casa compacta com dois dormitórios.', category: 'Casas térreas', area: 60, bedrooms: 2, bathrooms: 1, style: 'Minimalista', access: 'free' },
+  { id: 'house-80', name: 'Casa térrea de 80 m²', description: 'Casa familiar com ambientes bem distribuídos.', category: 'Casas térreas', area: 80, bedrooms: 3, bathrooms: 2, style: 'Contemporâneo', access: 'premium' },
+  { id: 'house-100', name: 'Casa térrea de 100 m²', description: 'Três dormitórios, suíte e sala ampla.', category: 'Casas térreas', area: 100, bedrooms: 3, bathrooms: 2, style: 'Moderno', access: 'premium', featured: true },
+]
+
+const wall = (id: string, x1: number, y1: number, x2: number, y2: number): Wall => ({ id, name: `Parede ${id}`, start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: .15, height: 2.7, color: '#e5e2da', material: 'Alvenaria' })
+const room = (id: string, name: string, x: number, y: number, width: number, length: number): Room => ({ id, name, x, y, width, length, color: floor.color, floor: floor.name, floorFinish: structuredClone(floor) })
+const furniture = (id: string, definitionId: string, roomId: string, x: number, y: number): FurnitureInstance | null => { const def = getDefinition(definitionId); return def ? { id, definitionId, roomId, name: def.name, category: def.category, x, y, width: def.defaultWidth, depth: def.defaultDepth, height: def.defaultHeight, elevation: def.defaultElevation, rotation: 0, color: def.defaultColor, secondaryColor: def.secondaryColor, material: def.material, price: 0, notes: '', productUrl: '', locked: false, lockAspectRatio: true, flipX: false, flipY: false, zIndex: 1, placementType: def.placementType, parentId: null, texture: '', customProperties: {} } : null }
+const door = (id: string, wallId: string, offset: number): WallOpening => ({ id, definitionId: 'door-white', wallId, kind: 'door', name: 'Porta branca', model: 'Giro', width: .8, height: 2.1, depth: .15, offset, sillHeight: 0, material: 'MDF', color: '#eeeae1', leaves: 1, price: 0, notes: '', openingType: 'swing', openingSide: 'right', openingDirection: 'inside', openAngle: 90 })
+const windowItem = (id: string, wallId: string, offset: number): WallOpening => ({ id, definitionId: 'window-slide', wallId, kind: 'window', name: 'Janela de correr', model: 'Deslizante', width: 1.2, height: 1.2, depth: .15, offset, sillHeight: 1, material: 'Alumínio', color: '#b7d5da', leaves: 2, price: 0, notes: '', openingType: 'sliding', glassType: 'clear', transparency: .35 })
+
+function projectFromSpec(spec: Spec): Project {
+  const width = Math.sqrt(spec.area * 1.35), length = spec.area / width, splitX = width * .62, splitY = length * .55
+  const walls = [wall('w-top', 0, 0, width, 0), wall('w-right', width, 0, width, length), wall('w-bottom', width, length, 0, length), wall('w-left', 0, length, 0, 0), wall('w-v', splitX, 0, splitX, length), wall('w-h-left', 0, splitY, splitX, splitY), wall('w-h-right', splitX, splitY, width, splitY)]
+  const rooms = [room('r-living', 'Sala e cozinha', 0, 0, splitX, splitY), room('r-bedroom', spec.bedrooms ? 'Dormitório 1' : 'Estúdio integrado', 0, splitY, splitX, length - splitY), room('r-service', spec.bedrooms > 1 ? 'Dormitório 2' : 'Cozinha', splitX, 0, width - splitX, splitY), room('r-bath', 'Banheiro', splitX, splitY, width - splitX, length - splitY)]
+  const furnitureItems = [furniture('f-sofa', 'sofa-2', 'r-living', splitX * .32, splitY * .48), furniture('f-table', 'coffee-table', 'r-living', splitX * .65, splitY * .5), furniture('f-bed', spec.bedrooms ? 'bed-double' : 'sofa-bed', 'r-bedroom', splitX * .45, splitY + (length - splitY) * .52), furniture('f-fridge', 'fridge', 'r-service', splitX + (width - splitX) * .5, splitY * .25)].filter((item): item is FurnitureInstance => item !== null)
+  const electricalPoints: ElectricalPoint[] = [{ id: 'e-outlet', definitionId: 'outlet-10a', wallId: 'w-left', roomId: 'r-living', circuitId: null, name: 'Tomada', category: 'Tomadas', kind: 'outlet', offset: .45, side: 'inside', elevation: .3, voltage: 127, amperage: 10, modules: 1, width: .1, height: .12, rotation: 0, color: '#fff', material: 'Plástico', estimatedPower: 100, price: 0, notes: '', linkedLightIds: [], isOn: false }]
+  return { id: `project-${spec.id}`, name: spec.name, createdAt: now, updatedAt: now, walls, rooms, furniture: furnitureItems, openings: [door('o-entry', 'w-bottom', .2), door('o-bedroom', 'w-h-left', .72), door('o-bath', 'w-v', .76), windowItem('o-window-living', 'w-top', .28), windowItem('o-window-bedroom', 'w-bottom', .65)], measurements: [], electricalPoints, electricalCircuits: [], electricalPaths: [] }
+}
+
+export const BUILT_IN_TEMPLATES: ProjectTemplate[] = specs.map(spec => ({ ...spec, floors: 1, furnished: true, author: 'ArqPlan Studio', license: spec.access === 'academic' ? 'Uso educacional' : 'Uso em projetos pessoais e profissionais', publicationStatus: 'published', publishedAt: now, featured: spec.featured ?? false, project: projectFromSpec(spec) }))

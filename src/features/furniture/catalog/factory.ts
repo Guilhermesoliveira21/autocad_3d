@@ -41,6 +41,7 @@ export function makeCatalog(category: FurnitureCategory, specs: readonly Catalog
       materials: [...new Set([material, ...commonMaterials])],
       customizableProperties: ['width', 'depth', 'height', 'color', 'secondaryColor', 'material', 'elevation'],
       tags: [category, subcategory, kind, ...name.toLowerCase().split(/\s+/)], style: 'Contemporâneo',
+      modelFormat: 'procedural', modelLicense: 'Modelo procedural próprio do ArqPlan Studio', modelSource: 'internal', origin: placementType === 'wall' ? 'wall' : 'center-floor', defaultRotation: 0,
     }
   })
 }
