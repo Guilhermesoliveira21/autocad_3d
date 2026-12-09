@@ -1985,11 +1985,11 @@ export function Editor3DInteractive() {
           getGraphicsQualityProfile(quality).contactShadows && (
             <ContactShadows
               position={[bounds?.centerX ?? 0, 0.003, bounds?.centerY ?? 0]}
-              opacity={quality === "ultra" ? 0.36 : 0.28}
+              opacity={0.28}
               scale={Math.max(bounds?.width ?? 5, bounds?.height ?? 5, 4) * 1.3}
               far={1.25}
-              resolution={quality === "ultra" ? 1024 : 512}
-              blur={quality === "ultra" ? 3.5 : 3}
+              resolution={512}
+              blur={3}
             />
           )}
         <SceneCameraController
@@ -2139,10 +2139,10 @@ export function Editor3D() {
           getGraphicsQualityProfile(quality).contactShadows && (
             <ContactShadows
               position={[bounds?.centerX ?? 0, 0.003, bounds?.centerY ?? 0]}
-              opacity={quality === "ultra" ? 0.36 : 0.28}
+              opacity={0.28}
               scale={Math.max(bounds?.width ?? 5, bounds?.height ?? 5, 4) * 1.3}
               far={1.25}
-              resolution={quality === "ultra" ? 1024 : 512}
+              resolution={512}
               blur={3}
             />
           )}

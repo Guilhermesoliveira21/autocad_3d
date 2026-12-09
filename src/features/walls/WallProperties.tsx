@@ -793,7 +793,7 @@ export function WallProperties({ wall, walls }: { wall: Wall; walls: Wall[] }) {
                   style={tabStyle(currentSurface.finish === item.name)}
                   onClick={() =>
                     updateSurface({
-                      finish: item.name,
+                      finish: item.name as WallSurfaceMaterial["finish"],
                       roughness: item.roughness,
                     })
                   }
