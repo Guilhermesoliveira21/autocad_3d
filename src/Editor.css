@@ -818,3 +818,66 @@ button {
 .leftbar::-webkit-scrollbar-thumb:hover {
   background: #17664f;
 }
+
+/* Rolagem independente da biblioteca lateral */
+
+.workspace {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.workspace .leftbar {
+  display: flex;
+  flex-direction: column;
+
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+
+  overscroll-behavior: contain;
+}
+
+.workspace .leftbar > * {
+  flex-shrink: 0;
+}
+
+.workspace .leftbar .aside-heading {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.workspace .leftbar .library-content {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+.workspace.left-closed .leftbar {
+  overflow: hidden !important;
+}
+
+/* Personalização do scroll */
+
+.leftbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.leftbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.leftbar::-webkit-scrollbar-thumb {
+  background: #b9c8c0;
+  border-radius: 8px;
+}
+
+.leftbar::-webkit-scrollbar-thumb:hover {
+  background: #17664f;
+}
