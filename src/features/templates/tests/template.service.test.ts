@@ -3,13 +3,14 @@ import { BUILT_IN_TEMPLATES } from '../catalog'
 import { calculateProjectArea, createProjectFromTemplate, validateProjectReferences } from '../services/template.service'
 
 describe('biblioteca de templates', () => {
-  it('fornece os dez modelos prioritários com geometria e referências válidas', () => {
-    expect(BUILT_IN_TEMPLATES).toHaveLength(10)
+  it('fornece vinte modelos mobiliados com geometria e referências válidas', () => {
+    expect(BUILT_IN_TEMPLATES).toHaveLength(20)
     for (const template of BUILT_IN_TEMPLATES) {
       expect(template.project.walls.length).toBeGreaterThan(3)
       expect(template.project.rooms.length).toBeGreaterThan(0)
       expect(calculateProjectArea(template.project)).toBeGreaterThan(0)
       expect(validateProjectReferences(template.project)).toBe(true)
+      expect(template.project.furniture.length).toBeGreaterThanOrEqual(12)
     }
   })
 
@@ -41,5 +42,18 @@ describe('biblioteca de templates', () => {
     expect(finishes.rooms.every(room => room.floorFinish !== null)).toBe(true)
     expect(furnished.furniture.length).toBeGreaterThan(0)
     expect(furnished.rooms.every(room => room.floorFinish === null)).toBe(true)
+  })
+
+  it('publica o piloto de 45,36 m² com programa arquitetônico e modelos reais', () => {
+    const pilot = BUILT_IN_TEMPLATES.find(template => template.id === 'apartment-45')!
+    expect(calculateProjectArea(pilot.project)).toBeCloseTo(45.36, 2)
+    expect(pilot.bedrooms).toBe(2)
+    expect(pilot.project.rooms.map(room => room.name)).toEqual(expect.arrayContaining([
+      'Sala de estar e jantar', 'Cozinha', 'Lavanderia', 'Dormitório casal',
+      'Dormitório 2', 'Circulação', 'Banheiro',
+    ]))
+    expect(pilot.project.furniture.filter(item => item.definitionId.startsWith('ph-')).length).toBeGreaterThanOrEqual(9)
+    expect(pilot.project.walls).toHaveLength(11)
+    expect(validateProjectReferences(pilot.project)).toBe(true)
   })
 })

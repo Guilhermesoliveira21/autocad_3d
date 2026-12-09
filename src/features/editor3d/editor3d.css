@@ -1,3 +1,486 @@
-.editor3d-toolbar{position:absolute;z-index:4;left:14px;top:14px;padding:6px;display:flex;align-items:center;gap:5px;border:1px solid #ced8d3;border-radius:10px;background:#ffffffed;box-shadow:0 5px 18px #18382e1f}.editor3d-toolbar button{height:32px;padding:0 10px;display:flex;align-items:center;gap:5px;border:0;border-radius:7px;background:transparent;color:#5f6c67;font-size:11px;font-weight:700}.editor3d-toolbar button.active{background:#dfece7;color:#154f3f}.editor3d-toolbar button.danger{color:#a23d3d}.editor3d-toolbar svg{width:14px}.editor3d-toolbar .divider{width:1px;height:20px;background:#dbe2df}.quality-switch{position:absolute;z-index:4;right:14px;top:14px;padding:4px;display:flex;border:1px solid #ced8d3;border-radius:9px;background:#ffffffed}.quality-switch button{height:28px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:#66736e;font-size:10px;font-weight:700}.quality-switch button.active{background:#173d32;color:#fff}.surface-selected{filter:drop-shadow(0 0 5px #24b981)}
-.wall-finish-swatches{margin:10px 0 14px;display:grid;grid-template-columns:repeat(8,1fr);gap:5px}.wall-finish-swatches button{aspect-ratio:1;border:2px solid #fff;border-radius:6px;box-shadow:0 0 0 1px #cfd7d3;cursor:pointer}.wall-finish-swatches button:hover{transform:translateY(-1px);box-shadow:0 0 0 2px #258364}
-.editor3d-toolbar-full{right:14px;max-width:calc(100% - 28px);overflow-x:auto}.editor3d-toolbar label{display:flex;align-items:center;gap:4px;padding:0 4px;color:#5f6c67;font-size:10px;font-weight:700;white-space:nowrap}.editor3d-toolbar select{height:28px;border:1px solid #d2dad6;border-radius:6px;background:#fff;font-size:10px}.editor3d-toolbar button:disabled{opacity:.35}.editor3d-toolbar-full+.quality-switch{top:58px}
+/* =========================================
+   TOOLBAR PRINCIPAL
+========================================= */
+
+.editor3d-toolbar {
+  position: absolute;
+  z-index: 4;
+  left: 14px;
+  top: 14px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #ced8d3;
+  border-radius: 10px;
+  background: #ffffffed;
+  box-shadow: 0 5px 18px #18382e1f;
+  box-sizing: border-box;
+}
+
+.editor3d-toolbar button {
+  height: 32px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #5f6c67;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.editor3d-toolbar button:hover {
+  background: #f0f5f2;
+}
+
+.editor3d-toolbar button.active {
+  background: #dfece7;
+  color: #154f3f;
+}
+
+.editor3d-toolbar button.danger {
+  color: #a23d3d;
+}
+
+.editor3d-toolbar button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.editor3d-toolbar svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.editor3d-toolbar .divider {
+  width: 1px;
+  height: 20px;
+  background: #dbe2df;
+  flex-shrink: 0;
+}
+
+.editor3d-toolbar-full {
+  right: 14px;
+  max-width: calc(100% - 28px);
+  overflow-x: auto;
+}
+
+.editor3d-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  color: #5f6c67;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.editor3d-toolbar select {
+  height: 28px;
+  border: 1px solid #d2dad6;
+  border-radius: 6px;
+  background: #fff;
+  color: #42514b;
+  font-size: 10px;
+}
+
+/* =========================================
+   QUALIDADE GRÁFICA
+========================================= */
+
+.graphics-quality-container {
+  position: absolute;
+  z-index: 5;
+  right: 14px;
+  top: 58px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+
+  max-width: calc(100% - 28px);
+}
+
+.graphics-quality-container .quality-switch {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+
+  border: 1px solid #ced8d3;
+  border-radius: 9px;
+
+  background: #ffffff;
+  box-shadow: 0 4px 16px #18382e12;
+}
+
+.quality-switch button {
+  height: 30px;
+  padding: 0 10px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  border: 0;
+  border-radius: 6px;
+
+  background: transparent;
+  color: #66736e;
+
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.quality-switch button:hover {
+  background: #edf3ef;
+  color: #173d32;
+}
+
+.quality-switch button.active {
+  background: #173d32;
+  color: #ffffff;
+}
+
+.graphics-quality-description {
+  display: block;
+  padding: 5px 8px;
+
+  background: #fffffff2;
+  border: 1px solid #dce4df;
+  border-radius: 5px;
+
+  color: #66736e;
+  font-family: Inter, sans-serif;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* =========================================
+   SUPERFÍCIES E MATERIAIS
+========================================= */
+
+.surface-selected {
+  filter: drop-shadow(0 0 5px #24b981);
+}
+
+.wall-finish-swatches {
+  margin: 10px 0 14px;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.wall-finish-swatches button {
+  aspect-ratio: 1;
+  border: 2px solid #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #cfd7d3;
+  cursor: pointer;
+}
+
+.wall-finish-swatches button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px #258364;
+}
+
+/* =========================================
+   CONTROLES INFERIORES DA CENA
+========================================= */
+
+.scene-view-controls {
+  position: absolute !important;
+  z-index: 5;
+
+  top: auto !important;
+  bottom: 16px !important;
+  left: 50% !important;
+  right: auto !important;
+
+  transform: translateX(-50%) !important;
+
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 7px;
+
+  border: 1px solid #cbd6d1;
+  border-radius: 11px;
+
+  background: #ffffff;
+  box-shadow: 0 7px 24px #18382e24;
+
+  color: #53615c;
+  font-family: Inter, sans-serif;
+
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+
+/* =========================================
+   GRUPOS DE CONTROLES
+========================================= */
+
+.scene-control-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.scene-control-field,
+.scene-view-controls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  color: #64736c;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.scene-view-controls select {
+  height: 32px;
+  padding: 0 8px;
+
+  border: 1px solid #d4dcd8;
+  border-radius: 7px;
+
+  background: #ffffff;
+  color: #42514b;
+
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+
+  cursor: pointer;
+}
+
+.scene-control-divider {
+  display: block;
+  width: 1px;
+  height: 24px;
+  background: #dce4df;
+  flex-shrink: 0;
+}
+
+/* =========================================
+   BOTÕES DE AÇÃO
+========================================= */
+
+.scene-control-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.scene-action-button,
+.scene-view-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+
+  height: 32px;
+  padding: 0 10px;
+
+  border: 1px solid #d4dcd8;
+  border-radius: 7px;
+
+  background: #ffffff;
+  color: #42514b;
+
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.scene-view-controls button:hover {
+  background: #edf3ef;
+  border-color: #b7c8bf;
+}
+
+.scene-view-controls button.active {
+  background: #173d32;
+  border-color: #173d32;
+  color: #ffffff;
+}
+
+.scene-view-controls svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* =========================================
+   INFORMAÇÕES DE DESEMPENHO
+========================================= */
+
+.scene-view-controls output,
+.scene-performance {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+
+  padding: 0 6px;
+
+  color: #68776f;
+  font-family: Inter, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+
+  white-space: nowrap;
+}
+
+.scene-performance-item {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+
+  flex-shrink: 0;
+}
+
+.scene-performance-item strong {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-performance-item svg {
+  width: 13px;
+  height: 13px;
+}
+
+.scene-performance-status {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* =========================================
+   MODO APRESENTAÇÃO
+========================================= */
+
+.presentation-mode .graphics-quality-container,
+.presentation-mode .editor3d-toolbar {
+  display: none;
+}
+
+.presentation-mode .scene-view-controls,
+.scene-view-controls.is-presentation {
+  left: auto !important;
+  right: 14px !important;
+  bottom: 14px !important;
+  transform: none !important;
+}
+
+.presentation-mode .scene-control-group,
+.presentation-mode .scene-control-divider,
+.presentation-mode .scene-performance,
+.presentation-mode .scene-view-controls button:not(.active),
+.scene-view-controls.is-presentation .scene-control-group,
+.scene-view-controls.is-presentation .scene-control-divider,
+.scene-view-controls.is-presentation .scene-performance,
+.scene-view-controls.is-presentation button:not(.active) {
+  display: none;
+}
+
+/* =========================================
+   RESPONSIVIDADE
+========================================= */
+
+@media (max-width: 1450px) {
+  .scene-performance-item:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-width: 1200px) {
+  .scene-performance-item:nth-child(n + 2) {
+    display: none;
+  }
+
+  .scene-control-field > span {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .scene-view-controls {
+    max-width: calc(100% - 20px);
+    gap: 5px;
+    padding: 5px;
+  }
+
+  .scene-view-controls output,
+  .scene-performance {
+    display: none;
+  }
+
+  .graphics-quality-container {
+    right: 10px;
+  }
+
+  .graphics-quality-description {
+    display: none;
+  }
+
+  .quality-switch button {
+    padding: 0 7px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 600px) {
+  .scene-control-actions button > span {
+    display: none;
+  }
+
+  .scene-view-controls select {
+    max-width: 120px;
+    font-size: 10px;
+  }
+
+  .quality-switch button {
+    font-size: 9px;
+    padding: 0 5px;
+  }
+}
+
+/* =========================================
+   ACESSIBILIDADE
+========================================= */
+
+.quality-switch button:focus-visible,
+.scene-view-controls button:focus-visible,
+.scene-view-controls select:focus-visible {
+  outline: 2px solid #168b67;
+  outline-offset: 2px;
+}

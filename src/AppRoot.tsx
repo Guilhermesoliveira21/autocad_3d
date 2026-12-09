@@ -33,20 +33,27 @@ import { Editor2D } from "./Editor2D";
 import { FurnitureCatalog } from "./features/furniture/FurnitureCatalog";
 import { OpeningsCatalog } from "./features/construction/OpeningCatalogView";
 import { DimensionSettingsPanel } from "./features/dimensions/DimensionSettings";
-import { getDefinition } from "./features/furniture/catalog";
+import { FURNITURE_CATALOG, getDefinition } from "./features/furniture/catalog";
 import { WallProperties } from "./features/walls/WallProperties";
 import { calculateWallAngle } from "./features/walls/wallGeometry";
 import { ElectricalCatalog } from "./features/electrical/components/ElectricalCatalog";
 import { MaterialLibrary } from "./features/materials/components/MaterialLibrary";
 import { PlannedFurnitureCatalog } from "./features/custom-furniture/components/PlannedFurnitureCatalog";
 import { FloorCatalog } from "./features/floors/FloorCatalogView";
-import { FLOOR_CATALOG, getFloorDefinition } from "./features/floors/floorCatalog";
+import {
+  FLOOR_CATALOG,
+  getFloorDefinition,
+} from "./features/floors/floorCatalog";
 import { plannedConfigFromItem } from "./features/custom-furniture/utils/plannedConfig";
 import { activeProject, usePlanStore } from "./store";
 import type { Project } from "./types";
 import { Logo } from "./shared/components/brand/Logo";
 import { SaveAsTemplateDialog } from "./features/templates/components/SaveAsTemplateDialog";
-import { FURNITURE_MATERIALS, WALL_FINISHES } from "./features/editor3d/materialProfiles";
+import { LayersPanel } from "./features/layers/components/LayersPanel";
+import {
+  FURNITURE_MATERIALS,
+  WALL_FINISHES,
+} from "./features/editor3d/materialProfiles";
 import "./App.css";
 import "./Editor.css";
 import "./features/furniture/furniture.css";
@@ -58,6 +65,7 @@ import "./features/materials/materials.css";
 import "./features/custom-furniture/custom-furniture.css";
 import "./features/floors/floors.css";
 import "./features/templates/templates.css";
+import "./features/layers/layers.css";
 
 const tools = [
   { id: "select", label: "Selecionar", icon: MousePointer2, key: "V" },
@@ -71,7 +79,15 @@ const Editor3D = lazy(() =>
     default: module.Editor3DInteractive,
   })),
 );
-const PlannedFurnitureConfigurator = lazy(() => import("./features/custom-furniture/components/PlannedFurnitureConfigurator").then(module => ({ default: module.PlannedFurnitureConfigurator })));
+const PlannedFurnitureConfigurator = lazy(() =>
+  import("./features/custom-furniture/components/PlannedFurnitureConfigurator").then(
+    (module) => ({ default: module.PlannedFurnitureConfigurator }),
+  ),
+);
+const HumanizedExportModal = lazy(
+  () =>
+    import("./features/humanized-floor-plan/components/HumanizedExportModal"),
+);
 function Field({
   label,
   value,
@@ -100,11 +116,14 @@ function Field({
 }
 
 type AppRootProps = {
-  initialView?: '2d' | '3d'
-  onViewChange?: (view: '2d' | '3d') => void
-}
+  initialView?: "2d" | "3d";
+  onViewChange?: (view: "2d" | "3d") => void;
+};
 
-export default function AppRoot({ initialView = '2d', onViewChange }: AppRootProps) {
+export default function AppRoot({
+  initialView = "2d",
+  onViewChange,
+}: AppRootProps) {
   const store = usePlanStore(),
     project = usePlanStore(activeProject),
     fileRef = useRef<HTMLInputElement>(null);
@@ -114,24 +133,47 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
     [rightOpen, setRightOpen] = useState(true);
   const [view, setView] = useState<"2d" | "3d">(initialView),
     [library, setLibrary] = useState<
-      "construction" | "furniture" | "doors" | "windows" | "electrical" | "materials" | "planned" | "floors"
+      | "construction"
+      | "furniture"
+      | "doors"
+      | "windows"
+      | "electrical"
+      | "materials"
+      | "planned"
+      | "floors"
+      | "layers"
     >("construction");
   const [dimensionsOpen, setDimensionsOpen] = useState(false);
   const [electricalMode, setElectricalMode] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [humanizedOpen, setHumanizedOpen] = useState(false);
   useEffect(() => {
     const openLibrary = (event: Event) => {
-      const detail = (event as CustomEvent<'furniture' | 'floors' | 'materials'>).detail
-      if (detail === 'furniture' || detail === 'floors' || detail === 'materials') { setLibrary(detail); setLeftOpen(true) }
-    }
-    window.addEventListener('arqplan:open-library', openLibrary)
-    return () => window.removeEventListener('arqplan:open-library', openLibrary)
-  }, [])
-  const [editingPlannedId,setEditingPlannedId]=useState<string|null>(null);
+      const detail = (
+        event as CustomEvent<"furniture" | "floors" | "materials">
+      ).detail;
+      if (
+        detail === "furniture" ||
+        detail === "floors" ||
+        detail === "materials"
+      ) {
+        setLibrary(detail);
+        setLeftOpen(true);
+      }
+    };
+    window.addEventListener("arqplan:open-library", openLibrary);
+    return () =>
+      window.removeEventListener("arqplan:open-library", openLibrary);
+  }, []);
+  const [editingPlannedId, setEditingPlannedId] = useState<string | null>(null);
+  const [replacementId, setReplacementId] = useState("");
+  const [replacementOwnerId, setReplacementOwnerId] = useState("");
+  const [keepReplacementDimensions, setKeepReplacementDimensions] =
+    useState(false);
   useEffect(() => {
-    document.body.classList.add('editor-active')
-    return () => document.body.classList.remove('editor-active')
-  }, [])
+    document.body.classList.add("editor-active");
+    return () => document.body.classList.remove("editor-active");
+  }, []);
   const room =
     store.selected?.type === "room"
       ? project.rooms.find((r) => r.id === store.selected?.id)
@@ -140,7 +182,10 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
     store.selected?.type === "wall"
       ? project.walls.find((w) => w.id === store.selected?.id)
       : undefined;
-  const wallFaceMaterial = wall && store.selectedWallFace ? wall.faceMaterials?.[store.selectedWallFace] : undefined;
+  const wallFaceMaterial =
+    wall && store.selectedWallFace
+      ? wall.faceMaterials?.[store.selectedWallFace]
+      : undefined;
   const furniture =
     store.selected?.type === "furniture"
       ? (project.furniture ?? []).find((f) => f.id === store.selected?.id)
@@ -148,23 +193,33 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
   const furnitureDefinition = furniture
     ? getDefinition(furniture.definitionId)
     : undefined;
-  const editingPlannedFurniture=editingPlannedId?(project.furniture??[]).find(item=>item.id===editingPlannedId):undefined;
+  const editingPlannedFurniture = editingPlannedId
+    ? (project.furniture ?? []).find((item) => item.id === editingPlannedId)
+    : undefined;
   const opening =
     store.selected?.type === "door" || store.selected?.type === "window"
       ? (project.openings ?? []).find((o) => o.id === store.selected?.id)
       : undefined;
   const electricalPoint =
     store.selected?.type === "electrical"
-      ? (project.electricalPoints ?? []).find((point) => point.id === store.selected?.id)
+      ? (project.electricalPoints ?? []).find(
+          (point) => point.id === store.selected?.id,
+        )
       : undefined;
   const electricalWall = electricalPoint
     ? project.walls.find((item) => item.id === electricalPoint.wallId)
     : undefined;
-  const electricalDistance = electricalWall && electricalPoint
-    ? Math.hypot(electricalWall.end.x-electricalWall.start.x,electricalWall.end.y-electricalWall.start.y)*electricalPoint.offset
-    : 0;
+  const electricalDistance =
+    electricalWall && electricalPoint
+      ? Math.hypot(
+          electricalWall.end.x - electricalWall.start.x,
+          electricalWall.end.y - electricalWall.start.y,
+        ) * electricalPoint.offset
+      : 0;
   const electricalCircuit = electricalPoint?.circuitId
-    ? (project.electricalCircuits??[]).find(circuit=>circuit.id===electricalPoint.circuitId)
+    ? (project.electricalCircuits ?? []).find(
+        (circuit) => circuit.id === electricalPoint.circuitId,
+      )
     : undefined;
   const wallLength = wall
     ? Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y)
@@ -282,7 +337,8 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
     }
   };
   const installOpening = (id: string) => notify(store.addOpening(id).message);
-  const installElectrical = (id: string) => notify(store.addElectricalPoint(id).message);
+  const installElectrical = (id: string) =>
+    notify(store.addElectricalPoint(id).message);
 
   return (
     <div className="app-shell">
@@ -322,13 +378,19 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
           <div className="view-switch">
             <button
               className={view === "2d" ? "active" : ""}
-              onClick={() => { setView("2d"); onViewChange?.("2d") }}
+              onClick={() => {
+                setView("2d");
+                onViewChange?.("2d");
+              }}
             >
               2D
             </button>
             <button
               className={view === "3d" ? "active" : ""}
-              onClick={() => { setView("3d"); onViewChange?.("3d") }}
+              onClick={() => {
+                setView("3d");
+                onViewChange?.("3d");
+              }}
             >
               <Box size={14} />
               3D
@@ -343,9 +405,16 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
           </button>
           <button className="secondary" onClick={exportProject}>
             <Download size={16} />
-            Exportar
+            Backup JSON
           </button>
-          <button className="secondary" onClick={() => setSaveTemplateOpen(true)}>
+          <button className="secondary" onClick={() => setHumanizedOpen(true)}>
+            <Layers3 size={16} />
+            Planta humanizada
+          </button>
+          <button
+            className="secondary"
+            onClick={() => setSaveTemplateOpen(true)}
+          >
             <Sparkles size={16} />
             Salvar como template
           </button>
@@ -427,6 +496,13 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
           </div>
           <nav className="library-nav">
             <button
+              className={library === "layers" ? "active" : ""}
+              onClick={() => setLibrary("layers")}
+            >
+              <Layers3 />
+              Camadas<span>{project.layers?.length ?? 18}</span>
+            </button>
+            <button
               className={library === "construction" ? "active" : ""}
               onClick={() => setLibrary("construction")}
             >
@@ -466,7 +542,12 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
               onClick={() => setLibrary("planned")}
             >
               <LayoutGrid />
-              Planejados<span>{project.furniture?.filter(item=>item.customProperties?.planned===true).length ?? 0}</span>
+              Planejados
+              <span>
+                {project.furniture?.filter(
+                  (item) => item.customProperties?.planned === true,
+                ).length ?? 0}
+              </span>
             </button>
             <button onClick={() => setLibrary("furniture")}>
               <Sparkles />
@@ -498,8 +579,20 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
               Iluminação
             </button>
           </nav>
-          {library === "furniture" ? (
-            <FurnitureCatalog onAdd={(id) => view === '3d' ? window.dispatchEvent(new CustomEvent('arqplan:place-furniture-3d', { detail: id })) : store.addFurniture(id)} />
+          {library === "layers" ? (
+            <LayersPanel />
+          ) : library === "furniture" ? (
+            <FurnitureCatalog
+              onAdd={(id) =>
+                view === "3d"
+                  ? window.dispatchEvent(
+                      new CustomEvent("arqplan:place-furniture-3d", {
+                        detail: id,
+                      }),
+                    )
+                  : store.addFurniture(id)
+              }
+            />
           ) : library === "planned" ? (
             <PlannedFurnitureCatalog />
           ) : library === "floors" ? (
@@ -580,16 +673,16 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
                 {electricalPoint
                   ? "Componente elétrico"
                   : opening
-                  ? opening.kind === "door"
-                    ? "Porta selecionada"
-                    : "Janela selecionada"
-                  : furniture
-                    ? "Móvel selecionado"
-                    : room
-                      ? "Cômodo selecionado"
-                      : wall
-                        ? "Parede selecionada"
-                        : "Nenhuma seleção"}
+                    ? opening.kind === "door"
+                      ? "Porta selecionada"
+                      : "Janela selecionada"
+                    : furniture
+                      ? "Móvel selecionado"
+                      : room
+                        ? "Cômodo selecionado"
+                        : wall
+                          ? "Parede selecionada"
+                          : "Nenhuma seleção"}
               </b>
             </div>
             {store.selected && (
@@ -664,17 +757,212 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
               </label>
               <section className="floor-property-section">
                 <h4>Piso e acabamento</h4>
-                <label className="select-field"><span>Material</span><select value={room.floorFinish?.materialId??''} onChange={event=>{const floor=getFloorDefinition(event.target.value);if(floor)store.applyFloorToRoom(room.id,floor)}}><option value="">Piso padrão</option>{FLOOR_CATALOG.map(item=><option key={item.materialId} value={item.materialId}>{item.name}</option>)}</select></label>
-                {room.floorFinish&&<>
-                  <div className="field-row"><Field label="Largura da peça" value={room.floorFinish.tileWidth} suffix="m" onChange={value=>store.updateRoomFloor(room.id,{tileWidth:Math.max(.05,+value)})}/><Field label="Comprimento da peça" value={room.floorFinish.tileLength} suffix="m" onChange={value=>store.updateRoomFloor(room.id,{tileLength:Math.max(.05,+value)})}/></div>
-                  <label className="select-field"><span>Tamanho rápido</span><select value={`${room.floorFinish.tileWidth}x${room.floorFinish.tileLength}`} onChange={event=>{const[width,length]=event.target.value.split('x').map(Number);if(width&&length)store.updateRoomFloor(room.id,{tileWidth:width,tileLength:length})}}><option value=".3x.3">30 × 30 cm</option><option value=".45x.45">45 × 45 cm</option><option value=".6x.6">60 × 60 cm</option><option value=".7x.7">70 × 70 cm</option><option value=".8x.8">80 × 80 cm</option><option value=".9x.9">90 × 90 cm</option><option value="1x1">100 × 100 cm</option><option value="1.2x1.2">120 × 120 cm</option><option value=".6x1.2">60 × 120 cm</option><option value=".2x1.2">20 × 120 cm</option><option value={`${room.floorFinish.tileWidth}x${room.floorFinish.tileLength}`}>Personalizado</option></select></label>
-                  <div className="field-row"><Field label="Espessura" value={room.floorFinish.thickness} suffix="m" onChange={value=>store.updateRoomFloor(room.id,{thickness:Math.max(.001,+value)})}/><Field label="Rotação" value={room.floorFinish.rotation} suffix="°" onChange={value=>store.updateRoomFloor(room.id,{rotation:+value})}/></div>
-                  <label className="select-field"><span>Paginação</span><select value={room.floorFinish.pattern} onChange={event=>store.updateRoomFloor(room.id,{pattern:event.target.value as import('./types').FloorPattern})}><option value="grid">Alinhada</option><option value="diagonal">Diagonal</option><option value="alternating">Alternada</option><option value="brick">Amarração</option><option value="herringbone">Espinha de peixe</option><option value="chevron">Chevron</option></select></label>
-                  <div className="field-row"><Field label="Cor do rejunte" value={room.floorFinish.groutColor} onChange={groutColor=>store.updateRoomFloor(room.id,{groutColor})}/><input className="planned-color" type="color" value={room.floorFinish.groutColor} onChange={event=>store.updateRoomFloor(room.id,{groutColor:event.target.value})}/><Field label="Espessura do rejunte" value={room.floorFinish.groutWidth} suffix="m" onChange={value=>store.updateRoomFloor(room.id,{groutWidth:Math.max(0,+value)})}/></div>
-                  <div className="field-row"><Field label="Brilho" value={room.floorFinish.brightness} onChange={value=>store.updateRoomFloor(room.id,{brightness:Math.max(0,+value)})}/><Field label="Rugosidade" value={room.floorFinish.roughness} onChange={value=>store.updateRoomFloor(room.id,{roughness:Math.max(0,Math.min(1,+value))})}/></div>
-                  <Field label="Preço por m²" value={room.floorFinish.pricePerSquareMeter} suffix="R$" onChange={value=>store.updateRoomFloor(room.id,{pricePerSquareMeter:Math.max(0,+value)})}/>
-                </>}
-                <div className="floor-actions"><button className="primary" disabled={!room.floorFinish} onClick={()=>room.floorFinish&&store.applyFloorToRoom(room.id,room.floorFinish)}>Aplicar neste cômodo</button><button disabled={!room.floorFinish} onClick={()=>room.floorFinish&&store.applyFloorToAllRooms(room.floorFinish)}>Aplicar em todos</button><button disabled={!room.floorFinish} onClick={()=>store.copyRoomFloor(room.id)}>Copiar piso</button><button onClick={()=>store.removeRoomFloor(room.id)}>Remover piso</button><button onClick={()=>store.removeRoomFloor(room.id)}>Restaurar piso padrão</button></div>
+                <label className="select-field">
+                  <span>Material</span>
+                  <select
+                    value={room.floorFinish?.materialId ?? ""}
+                    onChange={(event) => {
+                      const floor = getFloorDefinition(event.target.value);
+                      if (floor) store.applyFloorToRoom(room.id, floor);
+                    }}
+                  >
+                    <option value="">Piso padrão</option>
+                    {FLOOR_CATALOG.map((item) => (
+                      <option key={item.materialId} value={item.materialId}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {room.floorFinish && (
+                  <>
+                    <div className="field-row">
+                      <Field
+                        label="Largura da peça"
+                        value={room.floorFinish.tileWidth}
+                        suffix="m"
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, {
+                            tileWidth: Math.max(0.05, +value),
+                          })
+                        }
+                      />
+                      <Field
+                        label="Comprimento da peça"
+                        value={room.floorFinish.tileLength}
+                        suffix="m"
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, {
+                            tileLength: Math.max(0.05, +value),
+                          })
+                        }
+                      />
+                    </div>
+                    <label className="select-field">
+                      <span>Tamanho rápido</span>
+                      <select
+                        value={`${room.floorFinish.tileWidth}x${room.floorFinish.tileLength}`}
+                        onChange={(event) => {
+                          const [width, length] = event.target.value
+                            .split("x")
+                            .map(Number);
+                          if (width && length)
+                            store.updateRoomFloor(room.id, {
+                              tileWidth: width,
+                              tileLength: length,
+                            });
+                        }}
+                      >
+                        <option value=".3x.3">30 × 30 cm</option>
+                        <option value=".45x.45">45 × 45 cm</option>
+                        <option value=".6x.6">60 × 60 cm</option>
+                        <option value=".7x.7">70 × 70 cm</option>
+                        <option value=".8x.8">80 × 80 cm</option>
+                        <option value=".9x.9">90 × 90 cm</option>
+                        <option value="1x1">100 × 100 cm</option>
+                        <option value="1.2x1.2">120 × 120 cm</option>
+                        <option value=".6x1.2">60 × 120 cm</option>
+                        <option value=".2x1.2">20 × 120 cm</option>
+                        <option
+                          value={`${room.floorFinish.tileWidth}x${room.floorFinish.tileLength}`}
+                        >
+                          Personalizado
+                        </option>
+                      </select>
+                    </label>
+                    <div className="field-row">
+                      <Field
+                        label="Espessura"
+                        value={room.floorFinish.thickness}
+                        suffix="m"
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, {
+                            thickness: Math.max(0.001, +value),
+                          })
+                        }
+                      />
+                      <Field
+                        label="Rotação"
+                        value={room.floorFinish.rotation}
+                        suffix="°"
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, { rotation: +value })
+                        }
+                      />
+                    </div>
+                    <label className="select-field">
+                      <span>Paginação</span>
+                      <select
+                        value={room.floorFinish.pattern}
+                        onChange={(event) =>
+                          store.updateRoomFloor(room.id, {
+                            pattern: event.target
+                              .value as import("./types").FloorPattern,
+                          })
+                        }
+                      >
+                        <option value="grid">Alinhada</option>
+                        <option value="diagonal">Diagonal</option>
+                        <option value="alternating">Alternada</option>
+                        <option value="brick">Amarração</option>
+                        <option value="herringbone">Espinha de peixe</option>
+                        <option value="chevron">Chevron</option>
+                      </select>
+                    </label>
+                    <div className="field-row">
+                      <Field
+                        label="Cor do rejunte"
+                        value={room.floorFinish.groutColor}
+                        onChange={(groutColor) =>
+                          store.updateRoomFloor(room.id, { groutColor })
+                        }
+                      />
+                      <input
+                        className="planned-color"
+                        type="color"
+                        value={room.floorFinish.groutColor}
+                        onChange={(event) =>
+                          store.updateRoomFloor(room.id, {
+                            groutColor: event.target.value,
+                          })
+                        }
+                      />
+                      <Field
+                        label="Espessura do rejunte"
+                        value={room.floorFinish.groutWidth}
+                        suffix="m"
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, {
+                            groutWidth: Math.max(0, +value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-row">
+                      <Field
+                        label="Brilho"
+                        value={room.floorFinish.brightness}
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, {
+                            brightness: Math.max(0, +value),
+                          })
+                        }
+                      />
+                      <Field
+                        label="Rugosidade"
+                        value={room.floorFinish.roughness}
+                        onChange={(value) =>
+                          store.updateRoomFloor(room.id, {
+                            roughness: Math.max(0, Math.min(1, +value)),
+                          })
+                        }
+                      />
+                    </div>
+                    <Field
+                      label="Preço por m²"
+                      value={room.floorFinish.pricePerSquareMeter}
+                      suffix="R$"
+                      onChange={(value) =>
+                        store.updateRoomFloor(room.id, {
+                          pricePerSquareMeter: Math.max(0, +value),
+                        })
+                      }
+                    />
+                  </>
+                )}
+                <div className="floor-actions">
+                  <button
+                    className="primary"
+                    disabled={!room.floorFinish}
+                    onClick={() =>
+                      room.floorFinish &&
+                      store.applyFloorToRoom(room.id, room.floorFinish)
+                    }
+                  >
+                    Aplicar neste cômodo
+                  </button>
+                  <button
+                    disabled={!room.floorFinish}
+                    onClick={() =>
+                      room.floorFinish &&
+                      store.applyFloorToAllRooms(room.floorFinish)
+                    }
+                  >
+                    Aplicar em todos
+                  </button>
+                  <button
+                    disabled={!room.floorFinish}
+                    onClick={() => store.copyRoomFloor(room.id)}
+                  >
+                    Copiar piso
+                  </button>
+                  <button onClick={() => store.removeRoomFloor(room.id)}>
+                    Remover piso
+                  </button>
+                  <button onClick={() => store.removeRoomFloor(room.id)}>
+                    Restaurar piso padrão
+                  </button>
+                </div>
               </section>
             </div>
           )}
@@ -722,52 +1010,462 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
                 </div>
               </div>
               <label className="color-field">
-                <span>{store.selectedWallFace ? `Cor da face ${store.selectedWallFace === 'front' ? 'frontal' : 'posterior'}` : 'Cor da parede'}</span>
+                <span>
+                  {store.selectedWallFace
+                    ? `Cor da face ${store.selectedWallFace === "front" ? "frontal" : "posterior"}`
+                    : "Cor da parede"}
+                </span>
                 <input
                   type="color"
                   value={wallFaceMaterial?.color ?? wall.color}
                   onChange={(e) =>
-                    store.selectedWallFace ? store.updateWallFace(wall.id, store.selectedWallFace, { color: e.target.value }) : store.updateWall(wall.id, { color: e.target.value })
+                    store.selectedWallFace
+                      ? store.updateWallFace(wall.id, store.selectedWallFace, {
+                          color: e.target.value,
+                        })
+                      : store.updateWall(wall.id, { color: e.target.value })
                   }
                 />
-                <code>{(wallFaceMaterial?.color ?? wall.color).toUpperCase()}</code>
+                <code>
+                  {(wallFaceMaterial?.color ?? wall.color).toUpperCase()}
+                </code>
               </label>
-              {store.selectedWallFace&&<div className="property-badge">Face {store.selectedWallFace === 'front' ? 'frontal' : 'posterior'} selecionada · material independente</div>}
-              <label className="select-field"><span>Tinta ou revestimento</span><select value={wallFaceMaterial?.material ?? wall.material} onChange={event=>store.selectedWallFace?store.updateWallFace(wall.id,store.selectedWallFace,{material:event.target.value}):store.updateWall(wall.id,{material:event.target.value})}><option value="Alvenaria">Alvenaria pintada</option>{WALL_FINISHES.map(finish=><option key={finish.name} value={finish.material}>{finish.name}</option>)}</select></label>
-              <label className="select-field"><span>Acabamento</span><select value={wallFaceMaterial?.finish??'Fosco'} onChange={event=>{const finish=event.target.value as 'Fosco'|'Acetinado'|'Semibrilho'|'Brilhante'|'Texturizado',roughness=finish==='Fosco' ? .9 : finish==='Acetinado' ? .68 : finish==='Semibrilho' ? .42 : finish==='Brilhante' ? .22 : .82;if(store.selectedWallFace)store.updateWallFace(wall.id,store.selectedWallFace,{finish,roughness})}}><option>Fosco</option><option>Acetinado</option><option>Semibrilho</option><option>Brilhante</option><option>Texturizado</option></select></label>
-              <div className="wall-finish-swatches">{WALL_FINISHES.map(finish=><button key={finish.name} title={finish.name} aria-label={finish.name} style={{background:finish.color}} onClick={()=>store.selectedWallFace?store.updateWallFace(wall.id,store.selectedWallFace,{material:finish.material,color:finish.color,roughness:/polido|brilho/i.test(finish.material) ? .28 : /acetinad/i.test(finish.material) ? .62 : .88}):store.updateWall(wall.id,{material:finish.material,color:finish.color})}/>)}</div>
-              <div className="floor-actions"><button disabled={!store.selectedWallFace} onClick={()=>store.selectedWallFace&&store.updateWallFace(wall.id,store.selectedWallFace,{color:wallFaceMaterial?.color??wall.color,material:wallFaceMaterial?.material??wall.material})}>Aplicar na face</button><button onClick={()=>store.updateWall(wall.id,{material:wallFaceMaterial?.material??wall.material,color:wallFaceMaterial?.color??wall.color,faceMaterials:undefined})}>Aplicar na parede inteira</button><button onClick={()=>store.updateWalls(project.walls.map(item=>item.id),{material:wallFaceMaterial?.material??wall.material,color:wallFaceMaterial?.color??wall.color,faceMaterials:undefined})}>Aplicar em todo o projeto</button></div>
+              {store.selectedWallFace && (
+                <div className="property-badge">
+                  Face{" "}
+                  {store.selectedWallFace === "front" ? "frontal" : "posterior"}{" "}
+                  selecionada · material independente
+                </div>
+              )}
+              <label className="select-field">
+                <span>Tinta ou revestimento</span>
+                <select
+                  value={wallFaceMaterial?.material ?? wall.material}
+                  onChange={(event) =>
+                    store.selectedWallFace
+                      ? store.updateWallFace(wall.id, store.selectedWallFace, {
+                          material: event.target.value,
+                        })
+                      : store.updateWall(wall.id, {
+                          material: event.target.value,
+                        })
+                  }
+                >
+                  <option value="Alvenaria">Alvenaria pintada</option>
+                  {WALL_FINISHES.map((finish) => (
+                    <option key={finish.name} value={finish.material}>
+                      {finish.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="select-field">
+                <span>Acabamento</span>
+                <select
+                  value={wallFaceMaterial?.finish ?? "Fosco"}
+                  onChange={(event) => {
+                    const finish = event.target.value as
+                        | "Fosco"
+                        | "Acetinado"
+                        | "Semibrilho"
+                        | "Brilhante"
+                        | "Texturizado",
+                      roughness =
+                        finish === "Fosco"
+                          ? 0.9
+                          : finish === "Acetinado"
+                            ? 0.68
+                            : finish === "Semibrilho"
+                              ? 0.42
+                              : finish === "Brilhante"
+                                ? 0.22
+                                : 0.82;
+                    if (store.selectedWallFace)
+                      store.updateWallFace(wall.id, store.selectedWallFace, {
+                        finish,
+                        roughness,
+                      });
+                  }}
+                >
+                  <option>Fosco</option>
+                  <option>Acetinado</option>
+                  <option>Semibrilho</option>
+                  <option>Brilhante</option>
+                  <option>Texturizado</option>
+                </select>
+              </label>
+              <div className="wall-finish-swatches">
+                {WALL_FINISHES.map((finish) => (
+                  <button
+                    key={finish.name}
+                    title={finish.name}
+                    aria-label={finish.name}
+                    style={{ background: finish.color }}
+                    onClick={() =>
+                      store.selectedWallFace
+                        ? store.updateWallFace(
+                            wall.id,
+                            store.selectedWallFace,
+                            {
+                              material: finish.material,
+                              color: finish.color,
+                              roughness: /polido|brilho/i.test(finish.material)
+                                ? 0.28
+                                : /acetinad/i.test(finish.material)
+                                  ? 0.62
+                                  : 0.88,
+                            },
+                          )
+                        : store.updateWall(wall.id, {
+                            material: finish.material,
+                            color: finish.color,
+                          })
+                    }
+                  />
+                ))}
+              </div>
+              <div className="floor-actions">
+                <button
+                  disabled={!store.selectedWallFace}
+                  onClick={() =>
+                    store.selectedWallFace &&
+                    store.updateWallFace(wall.id, store.selectedWallFace, {
+                      color: wallFaceMaterial?.color ?? wall.color,
+                      material: wallFaceMaterial?.material ?? wall.material,
+                    })
+                  }
+                >
+                  Aplicar na face
+                </button>
+                <button
+                  onClick={() =>
+                    store.updateWall(wall.id, {
+                      material: wallFaceMaterial?.material ?? wall.material,
+                      color: wallFaceMaterial?.color ?? wall.color,
+                      faceMaterials: undefined,
+                    })
+                  }
+                >
+                  Aplicar na parede inteira
+                </button>
+                <button
+                  onClick={() =>
+                    store.updateWalls(
+                      project.walls.map((item) => item.id),
+                      {
+                        material: wallFaceMaterial?.material ?? wall.material,
+                        color: wallFaceMaterial?.color ?? wall.color,
+                        faceMaterials: undefined,
+                      },
+                    )
+                  }
+                >
+                  Aplicar em todo o projeto
+                </button>
+              </div>
             </div>
           )}
           {electricalPoint && (
             <div className="property-form opening-properties">
-              <Field label="Nome" value={electricalPoint.name} onChange={name=>store.updateElectricalPoint(electricalPoint.id,{name})}/>
-              <div className="property-badge">{electricalPoint.category} · vinculada à parede</div>
-              <div className="field-row">
-                <Field label="Tensão" value={electricalPoint.voltage} suffix="V" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{voltage:Math.max(0,+value)})}/>
-                <Field label="Corrente" value={electricalPoint.amperage} suffix="A" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{amperage:Math.max(0,+value)})}/>
+              <Field
+                label="Nome"
+                value={electricalPoint.name}
+                onChange={(name) =>
+                  store.updateElectricalPoint(electricalPoint.id, { name })
+                }
+              />
+              <div className="property-badge">
+                {electricalPoint.category} · vinculada à parede
               </div>
               <div className="field-row">
-                <Field label="Altura" value={electricalPoint.elevation} suffix="m" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{elevation:Math.max(0,+value)})}/>
-                <Field label="Módulos" value={electricalPoint.modules} onChange={value=>store.updateElectricalPoint(electricalPoint.id,{modules:Math.max(1,Math.round(+value))})}/>
+                <Field
+                  label="Tensão"
+                  value={electricalPoint.voltage}
+                  suffix="V"
+                  onChange={(value) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      voltage: Math.max(0, +value),
+                    })
+                  }
+                />
+                <Field
+                  label="Corrente"
+                  value={electricalPoint.amperage}
+                  suffix="A"
+                  onChange={(value) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      amperage: Math.max(0, +value),
+                    })
+                  }
+                />
               </div>
-              <label className="select-field"><span>Referência de altura</span><select value={electricalPoint.elevation} onChange={event=>store.updateElectricalPoint(electricalPoint.id,{elevation:+event.target.value})}><option value={.3}>0,30 m</option><option value={.6}>0,60 m</option><option value={1.1}>1,10 m</option><option value={1.2}>1,20 m</option><option value={1.5}>1,50 m</option><option value={2.2}>2,20 m</option><option value={electricalPoint.elevation}>Personalizada ({electricalPoint.elevation.toFixed(2)} m)</option></select></label>
-              {electricalPoint.kind==='panel'&&<div className="field-row"><Field label="Largura do quadro" value={electricalPoint.width} suffix="m" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{width:Math.max(.2,+value)})}/><Field label="Altura do quadro" value={electricalPoint.height} suffix="m" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{height:Math.max(.2,+value)})}/></div>}
               <div className="field-row">
-                <Field label="Distância da extremidade" value={+electricalDistance.toFixed(2)} suffix="m" onChange={value=>{if(electricalWall)store.updateElectricalPoint(electricalPoint.id,{offset:Math.max(.02,Math.min(.98,+value/Math.hypot(electricalWall.end.x-electricalWall.start.x,electricalWall.end.y-electricalWall.start.y)))})}}/>
-                <Field label="Potência estimada" value={electricalPoint.estimatedPower} suffix="W" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{estimatedPower:Math.max(0,+value)})}/>
+                <Field
+                  label="Altura"
+                  value={electricalPoint.elevation}
+                  suffix="m"
+                  onChange={(value) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      elevation: Math.max(0, +value),
+                    })
+                  }
+                />
+                <Field
+                  label="Módulos"
+                  value={electricalPoint.modules}
+                  onChange={(value) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      modules: Math.max(1, Math.round(+value)),
+                    })
+                  }
+                />
               </div>
-              <label className="select-field"><span>Lado da parede</span><select value={electricalPoint.side} onChange={event=>store.updateElectricalPoint(electricalPoint.id,{side:event.target.value as 'inside'|'outside'})}><option value="inside">Interno</option><option value="outside">Externo</option></select></label>
-              <label className="select-field"><span>Circuito associado</span><select value={electricalPoint.circuitId??''} onChange={event=>store.updateElectricalPoint(electricalPoint.id,{circuitId:event.target.value||null})}><option value="">Sem circuito</option>{(project.electricalCircuits??[]).map(circuit=><option key={circuit.id} value={circuit.id}>{circuit.name}</option>)}</select></label>
-              <button className="secondary property-action" onClick={()=>store.addElectricalCircuit()}>Criar circuito</button>
-              {electricalCircuit&&<div className="circuit-editor"><Field label="Nome do circuito" value={electricalCircuit.name} onChange={name=>store.updateElectricalCircuit(electricalCircuit.id,{name})}/><Field label="Carga estimada" value={electricalCircuit.estimatedLoad} suffix="W" onChange={value=>store.updateElectricalCircuit(electricalCircuit.id,{estimatedLoad:Math.max(0,+value)})}/><Field label="Observações do circuito" value={electricalCircuit.notes} onChange={notes=>store.updateElectricalCircuit(electricalCircuit.id,{notes})}/><label className="color-field"><span>Cor do circuito</span><input type="color" value={electricalCircuit.color} onChange={event=>store.updateElectricalCircuit(electricalCircuit.id,{color:event.target.value})}/><code>{electricalCircuit.color.toUpperCase()}</code></label></div>}
-              {electricalPoint.kind==='switch'&&<div className="toggle-list"><b>Luminárias vinculadas</b>{(project.electricalPoints??[]).filter(point=>point.kind==='light').map(light=><label key={light.id}><input type="checkbox" checked={electricalPoint.linkedLightIds.includes(light.id)} onChange={event=>store.updateElectricalPoint(electricalPoint.id,{linkedLightIds:event.target.checked?[...electricalPoint.linkedLightIds,light.id]:electricalPoint.linkedLightIds.filter(id=>id!==light.id)})}/>{light.name}</label>)}{!(project.electricalPoints??[]).some(point=>point.kind==='light')&&<small>Adicione um ponto de iluminação para vinculá-lo.</small>}</div>}
-              <label className="color-field"><span>Cor</span><input type="color" value={electricalPoint.color} onChange={event=>store.updateElectricalPoint(electricalPoint.id,{color:event.target.value})}/><code>{electricalPoint.color.toUpperCase()}</code></label>
-              <Field label="Material" value={electricalPoint.material} onChange={material=>store.updateElectricalPoint(electricalPoint.id,{material})}/>
-              <Field label="Preço unitário" value={electricalPoint.price} suffix="R$" onChange={value=>store.updateElectricalPoint(electricalPoint.id,{price:Math.max(0,+value)})}/>
-              <Field label="Observações" value={electricalPoint.notes} onChange={notes=>store.updateElectricalPoint(electricalPoint.id,{notes})}/>
-              <div className="danger-actions"><button onClick={store.duplicateSelected}><Copy size={14}/>Duplicar</button><button onClick={store.removeSelected}><Trash2 size={14}/>Excluir</button></div>
-              <p className="property-note">Referência visual de planejamento. A instalação deve ser verificada por profissional habilitado.</p>
+              <label className="select-field">
+                <span>Referência de altura</span>
+                <select
+                  value={electricalPoint.elevation}
+                  onChange={(event) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      elevation: +event.target.value,
+                    })
+                  }
+                >
+                  <option value={0.3}>0,30 m</option>
+                  <option value={0.6}>0,60 m</option>
+                  <option value={1.1}>1,10 m</option>
+                  <option value={1.2}>1,20 m</option>
+                  <option value={1.5}>1,50 m</option>
+                  <option value={2.2}>2,20 m</option>
+                  <option value={electricalPoint.elevation}>
+                    Personalizada ({electricalPoint.elevation.toFixed(2)} m)
+                  </option>
+                </select>
+              </label>
+              {electricalPoint.kind === "panel" && (
+                <div className="field-row">
+                  <Field
+                    label="Largura do quadro"
+                    value={electricalPoint.width}
+                    suffix="m"
+                    onChange={(value) =>
+                      store.updateElectricalPoint(electricalPoint.id, {
+                        width: Math.max(0.2, +value),
+                      })
+                    }
+                  />
+                  <Field
+                    label="Altura do quadro"
+                    value={electricalPoint.height}
+                    suffix="m"
+                    onChange={(value) =>
+                      store.updateElectricalPoint(electricalPoint.id, {
+                        height: Math.max(0.2, +value),
+                      })
+                    }
+                  />
+                </div>
+              )}
+              <div className="field-row">
+                <Field
+                  label="Distância da extremidade"
+                  value={+electricalDistance.toFixed(2)}
+                  suffix="m"
+                  onChange={(value) => {
+                    if (electricalWall)
+                      store.updateElectricalPoint(electricalPoint.id, {
+                        offset: Math.max(
+                          0.02,
+                          Math.min(
+                            0.98,
+                            +value /
+                              Math.hypot(
+                                electricalWall.end.x - electricalWall.start.x,
+                                electricalWall.end.y - electricalWall.start.y,
+                              ),
+                          ),
+                        ),
+                      });
+                  }}
+                />
+                <Field
+                  label="Potência estimada"
+                  value={electricalPoint.estimatedPower}
+                  suffix="W"
+                  onChange={(value) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      estimatedPower: Math.max(0, +value),
+                    })
+                  }
+                />
+              </div>
+              <label className="select-field">
+                <span>Lado da parede</span>
+                <select
+                  value={electricalPoint.side}
+                  onChange={(event) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      side: event.target.value as "inside" | "outside",
+                    })
+                  }
+                >
+                  <option value="inside">Interno</option>
+                  <option value="outside">Externo</option>
+                </select>
+              </label>
+              <label className="select-field">
+                <span>Circuito associado</span>
+                <select
+                  value={electricalPoint.circuitId ?? ""}
+                  onChange={(event) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      circuitId: event.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">Sem circuito</option>
+                  {(project.electricalCircuits ?? []).map((circuit) => (
+                    <option key={circuit.id} value={circuit.id}>
+                      {circuit.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="secondary property-action"
+                onClick={() => store.addElectricalCircuit()}
+              >
+                Criar circuito
+              </button>
+              {electricalCircuit && (
+                <div className="circuit-editor">
+                  <Field
+                    label="Nome do circuito"
+                    value={electricalCircuit.name}
+                    onChange={(name) =>
+                      store.updateElectricalCircuit(electricalCircuit.id, {
+                        name,
+                      })
+                    }
+                  />
+                  <Field
+                    label="Carga estimada"
+                    value={electricalCircuit.estimatedLoad}
+                    suffix="W"
+                    onChange={(value) =>
+                      store.updateElectricalCircuit(electricalCircuit.id, {
+                        estimatedLoad: Math.max(0, +value),
+                      })
+                    }
+                  />
+                  <Field
+                    label="Observações do circuito"
+                    value={electricalCircuit.notes}
+                    onChange={(notes) =>
+                      store.updateElectricalCircuit(electricalCircuit.id, {
+                        notes,
+                      })
+                    }
+                  />
+                  <label className="color-field">
+                    <span>Cor do circuito</span>
+                    <input
+                      type="color"
+                      value={electricalCircuit.color}
+                      onChange={(event) =>
+                        store.updateElectricalCircuit(electricalCircuit.id, {
+                          color: event.target.value,
+                        })
+                      }
+                    />
+                    <code>{electricalCircuit.color.toUpperCase()}</code>
+                  </label>
+                </div>
+              )}
+              {electricalPoint.kind === "switch" && (
+                <div className="toggle-list">
+                  <b>Luminárias vinculadas</b>
+                  {(project.electricalPoints ?? [])
+                    .filter((point) => point.kind === "light")
+                    .map((light) => (
+                      <label key={light.id}>
+                        <input
+                          type="checkbox"
+                          checked={electricalPoint.linkedLightIds.includes(
+                            light.id,
+                          )}
+                          onChange={(event) =>
+                            store.updateElectricalPoint(electricalPoint.id, {
+                              linkedLightIds: event.target.checked
+                                ? [...electricalPoint.linkedLightIds, light.id]
+                                : electricalPoint.linkedLightIds.filter(
+                                    (id) => id !== light.id,
+                                  ),
+                            })
+                          }
+                        />
+                        {light.name}
+                      </label>
+                    ))}
+                  {!(project.electricalPoints ?? []).some(
+                    (point) => point.kind === "light",
+                  ) && (
+                    <small>
+                      Adicione um ponto de iluminação para vinculá-lo.
+                    </small>
+                  )}
+                </div>
+              )}
+              <label className="color-field">
+                <span>Cor</span>
+                <input
+                  type="color"
+                  value={electricalPoint.color}
+                  onChange={(event) =>
+                    store.updateElectricalPoint(electricalPoint.id, {
+                      color: event.target.value,
+                    })
+                  }
+                />
+                <code>{electricalPoint.color.toUpperCase()}</code>
+              </label>
+              <Field
+                label="Material"
+                value={electricalPoint.material}
+                onChange={(material) =>
+                  store.updateElectricalPoint(electricalPoint.id, { material })
+                }
+              />
+              <Field
+                label="Preço unitário"
+                value={electricalPoint.price}
+                suffix="R$"
+                onChange={(value) =>
+                  store.updateElectricalPoint(electricalPoint.id, {
+                    price: Math.max(0, +value),
+                  })
+                }
+              />
+              <Field
+                label="Observações"
+                value={electricalPoint.notes}
+                onChange={(notes) =>
+                  store.updateElectricalPoint(electricalPoint.id, { notes })
+                }
+              />
+              <div className="danger-actions">
+                <button onClick={store.duplicateSelected}>
+                  <Copy size={14} />
+                  Duplicar
+                </button>
+                <button onClick={store.removeSelected}>
+                  <Trash2 size={14} />
+                  Excluir
+                </button>
+              </div>
+              <p className="property-note">
+                Referência visual de planejamento. A instalação deve ser
+                verificada por profissional habilitado.
+              </p>
             </div>
           )}
           {opening && (
@@ -968,7 +1666,67 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
               <div className="property-badge">
                 {furniture.category} · {furniture.material}
               </div>
-              {furniture.customProperties?.planned===true&&<button className="property-action" onClick={()=>setEditingPlannedId(furniture.id)}>Editar móvel planejado</button>}
+              <section className="replace-model-control">
+                <h4>Substituir modelo</h4>
+                <select
+                  value={
+                    replacementOwnerId === furniture.id ? replacementId : ""
+                  }
+                  onChange={(event) => {
+                    setReplacementId(event.target.value);
+                    setReplacementOwnerId(furniture.id);
+                  }}
+                >
+                  <option value="">Escolha um novo modelo…</option>
+                  {FURNITURE_CATALOG.filter(
+                    (item) => item.id !== furniture.definitionId,
+                  ).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.category} · {item.name}
+                    </option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={keepReplacementDimensions}
+                    onChange={(event) =>
+                      setKeepReplacementDimensions(event.target.checked)
+                    }
+                  />
+                  Manter dimensões atuais
+                </label>
+                <button
+                  className="property-action"
+                  disabled={
+                    !replacementId || replacementOwnerId !== furniture.id
+                  }
+                  onClick={() => {
+                    if (!replacementId || replacementOwnerId !== furniture.id)
+                      return;
+                    store.replaceFurniture(
+                      furniture.id,
+                      replacementId,
+                      keepReplacementDimensions,
+                    );
+                    setReplacementId("");
+                    setReplacementOwnerId("");
+                    notify(
+                      "Modelo substituído; posição e rotação preservadas.",
+                    );
+                  }}
+                >
+                  Aplicar substituição
+                </button>
+              </section>
+              {furniture.customProperties?.planned === true && (
+                <button
+                  className="property-action"
+                  onClick={() => setEditingPlannedId(furniture.id)}
+                >
+                  Editar móvel planejado
+                </button>
+              )}
               <div className="field-row">
                 <Field
                   label="Largura"
@@ -1101,7 +1859,9 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
                     })
                   }
                 >
-                  {FURNITURE_MATERIALS.map(material=><option key={material}>{material}</option>)}
+                  {FURNITURE_MATERIALS.map((material) => (
+                    <option key={material}>{material}</option>
+                  ))}
                   <option>Aço inoxidável</option>
                   <option>Cerâmica</option>
                 </select>
@@ -1260,13 +2020,13 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
                   <span>Tipo de puxador</span>
                   <select
                     value={String(
-                      furniture.customProperties?.handle ?? "Perfil preto",
+                      furniture.customProperties?.handleType ?? "Barra",
                     )}
                     onChange={(event) =>
                       store.updateFurniture(furniture.id, {
                         customProperties: {
                           ...furniture.customProperties,
-                          handle: event.target.value,
+                          handleType: event.target.value,
                         },
                       })
                     }
@@ -1304,7 +2064,21 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
           </div>
         </aside>
       </main>
-      {editingPlannedFurniture&&<Suspense fallback={<div className="planned-backdrop"><div className="loading-3d">Preparando configurador…</div></div>}><PlannedFurnitureConfigurator initial={plannedConfigFromItem(editingPlannedFurniture)} existingId={editingPlannedFurniture.id} onClose={()=>setEditingPlannedId(null)}/></Suspense>}
+      {editingPlannedFurniture && (
+        <Suspense
+          fallback={
+            <div className="planned-backdrop">
+              <div className="loading-3d">Preparando configurador…</div>
+            </div>
+          }
+        >
+          <PlannedFurnitureConfigurator
+            initial={plannedConfigFromItem(editingPlannedFurniture)}
+            existingId={editingPlannedFurniture.id}
+            onClose={() => setEditingPlannedId(null)}
+          />
+        </Suspense>
+      )}
       {projectsOpen && (
         <div
           className="modal-backdrop"
@@ -1377,7 +2151,28 @@ export default function AppRoot({ initialView = '2d', onViewChange }: AppRootPro
           </div>
         </div>
       )}
-      {saveTemplateOpen && <SaveAsTemplateDialog project={project} onClose={() => setSaveTemplateOpen(false)} onSaved={name => notify(`Template “${name}” salvo`)} />}
+      {saveTemplateOpen && (
+        <SaveAsTemplateDialog
+          project={project}
+          onClose={() => setSaveTemplateOpen(false)}
+          onSaved={(name) => notify(`Template “${name}” salvo`)}
+        />
+      )}
+      {humanizedOpen && (
+        <Suspense
+          fallback={<div className="loading-3d">Preparando exportação…</div>}
+        >
+          <HumanizedExportModal
+            project={project}
+            initial={store.humanizedSettingsByProject[project.id]}
+            onClose={() => setHumanizedOpen(false)}
+            onSave={(settings) => {
+              store.saveHumanizedSettings(project.id, settings);
+              notify("Apresentação salva no projeto");
+            }}
+          />
+        </Suspense>
+      )}
       {toast && (
         <div className="toast">
           <i>✓</i>

@@ -1,15 +1,452 @@
-import { makeCatalog, type CatalogSpec } from './factory'
+import { makeCatalog, type CatalogSpec, type FurnitureAssets } from "./factory";
+
+const image = (id: string): FurnitureAssets => ({
+  image2D: `/assets/furniture-2d/${id}.webp`,
+  thumbnail: `/assets/furniture-2d/${id}.webp`,
+});
 
 const items = [
-  ['bed-single','Cama de solteiro','bed',.9,1.9,.58,'Camas'],['bed-double','Cama de casal','bed',1.38,1.88,.62,'Camas'],['bed-queen','Cama queen','bed',1.58,1.98,.65,'Camas'],['bed-king','Cama king','bed',1.93,2.03,.68,'Camas'],
-  ['bed-box','Cama box','bed',1.38,1.88,.58,'Camas'],['bed-storage','Cama com baú','bed',1.58,1.98,.68,'Camas'],['bed-child','Cama infantil','bed',.8,1.6,.55,'Camas'],['bunk-bed','Beliche','bed',.9,1.9,1.7,'Camas'],['trundle-bed','Bicama','bed',.9,1.9,.68,'Camas'],['crib','Berço','bed',.75,1.35,1.05,'Camas'],
-  ['headboard-upholstered','Cabeceira estofada','storage',1.6,.12,1.15,'Cabeceiras','wall'],['headboard-wood','Cabeceira de madeira','storage',1.6,.08,1.1,'Cabeceiras','wall'],['headboard-slatted','Cabeceira ripada','storage',2,.08,1.5,'Cabeceiras','wall'],
-  ['wardrobe-2','Guarda-roupa de duas portas','wardrobe',1.1,.58,2.2,'Guarda-roupas'],['wardrobe-3','Guarda-roupa de três portas','wardrobe',1.5,.58,2.2,'Guarda-roupas'],['wardrobe-4','Guarda-roupa de quatro portas','wardrobe',1.8,.6,2.25,'Guarda-roupas'],['wardrobe','Guarda-roupa de seis portas','wardrobe',2.4,.6,2.3,'Guarda-roupas'],
-  ['wardrobe-sliding','Guarda-roupa com portas de correr','wardrobe',2.2,.65,2.3,'Guarda-roupas'],['wardrobe-mirror','Guarda-roupa com espelho','wardrobe',2.2,.62,2.3,'Guarda-roupas'],['wardrobe-l','Guarda-roupa em L','wardrobe',2.2,1.5,2.35,'Guarda-roupas'],['wardrobe-planned','Guarda-roupa planejado','wardrobe',2.6,.62,2.4,'Planejados'],
-  ['closet-open','Closet aberto','wardrobe',2.2,.55,2.3,'Closets'],['closet-closed','Closet fechado','wardrobe',2.4,.62,2.35,'Closets'],['nightstand','Criado-mudo','storage',.5,.4,.55,'Apoio'],['bedside-table','Mesa de cabeceira','table',.48,.4,.52,'Apoio'],
-  ['dresser','Cômoda','storage',1.2,.5,.9,'Armazenamento'],['shoe-rack-bedroom','Sapateira','storage',.8,.35,1.05,'Armazenamento'],['vanity','Penteadeira','desk',1.1,.5,.78,'Apoio'],['full-mirror','Espelho de corpo inteiro','mirror',.65,.06,1.8,'Espelhos','wall'],
-  ['bed-bench','Banco para os pés da cama','chair',1.2,.4,.48,'Apoio'],['chest','Baú','storage',1,.5,.55,'Armazenamento'],['desk-bedroom','Escrivaninha','desk',1.2,.55,.76,'Trabalho'],['shelf-bedroom','Prateleira','shelf',1,.25,.08,'Armazenamento','wall'],
-  ['tv-bedroom','Televisão','tv',1.12,.08,.7,'TV','wall'],['tv-panel-bedroom','Painel de televisão','storage',1.6,.08,1.3,'TV','wall'],['table-lamp','Abajur','light',.3,.3,.52,'Iluminação','surface'],['ac-bedroom','Ar-condicionado','appliance',.85,.22,.3,'Climatização','wall'],
-] as const satisfies readonly CatalogSpec[]
+  // CAMAS
+  [
+    "bed-single",
+    "Cama de solteiro",
+    "bed",
+    0.9,
+    1.9,
+    0.58,
+    "Camas",
+    "floor",
+    image("bed-single"),
+  ],
 
-export const bedroomCatalog = makeCatalog('Quarto', items)
+  [
+    "bed-double",
+    "Cama de casal",
+    "bed",
+    1.38,
+    1.88,
+    0.62,
+    "Camas",
+    "floor",
+    image("bed-double"),
+  ],
+
+  [
+    "bed-queen",
+    "Cama queen",
+    "bed",
+    1.58,
+    1.98,
+    0.65,
+    "Camas",
+    "floor",
+    image("bed-queen"),
+  ],
+
+  [
+    "bed-king",
+    "Cama king",
+    "bed",
+    1.93,
+    2.03,
+    0.68,
+    "Camas",
+    "floor",
+    image("bed-king"),
+  ],
+
+  [
+    "bed-box",
+    "Cama box",
+    "bed",
+    1.38,
+    1.88,
+    0.58,
+    "Camas",
+    "floor",
+    image("bed-box"),
+  ],
+
+  [
+    "bed-storage",
+    "Cama com baú",
+    "bed",
+    1.58,
+    1.98,
+    0.68,
+    "Camas",
+    "floor",
+    image("bed-storage"),
+  ],
+
+  [
+    "bed-child",
+    "Cama infantil",
+    "bed",
+    0.8,
+    1.6,
+    0.55,
+    "Camas",
+    "floor",
+    image("bed-child"),
+  ],
+
+  [
+    "bunk-bed",
+    "Beliche",
+    "bed",
+    0.9,
+    1.9,
+    1.7,
+    "Camas",
+    "floor",
+    image("bunk-bed"),
+  ],
+
+  [
+    "trundle-bed",
+    "Bicama",
+    "bed",
+    0.9,
+    1.9,
+    0.68,
+    "Camas",
+    "floor",
+    image("trundle-bed"),
+  ],
+
+  ["crib", "Berço", "bed", 0.75, 1.35, 1.05, "Camas", "floor", image("crib")],
+
+  // CABECEIRAS
+  [
+    "headboard-upholstered",
+    "Cabeceira estofada",
+    "storage",
+    1.6,
+    0.12,
+    1.15,
+    "Cabeceiras",
+    "wall",
+    image("headboard-upholstered"),
+  ],
+
+  [
+    "headboard-wood",
+    "Cabeceira de madeira",
+    "storage",
+    1.6,
+    0.08,
+    1.1,
+    "Cabeceiras",
+    "wall",
+    image("headboard-wood"),
+  ],
+
+  [
+    "headboard-slatted",
+    "Cabeceira ripada",
+    "storage",
+    2,
+    0.08,
+    1.5,
+    "Cabeceiras",
+    "wall",
+    image("headboard-slatted"),
+  ],
+
+  // GUARDA-ROUPAS
+  [
+    "wardrobe-2",
+    "Guarda-roupa de duas portas",
+    "wardrobe",
+    1.1,
+    0.58,
+    2.2,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe-2"),
+  ],
+
+  [
+    "wardrobe-3",
+    "Guarda-roupa de três portas",
+    "wardrobe",
+    1.5,
+    0.58,
+    2.2,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe-3"),
+  ],
+
+  [
+    "wardrobe-4",
+    "Guarda-roupa de quatro portas",
+    "wardrobe",
+    1.8,
+    0.6,
+    2.25,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe-4"),
+  ],
+
+  [
+    "wardrobe",
+    "Guarda-roupa de seis portas",
+    "wardrobe",
+    2.4,
+    0.6,
+    2.3,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe"),
+  ],
+
+  [
+    "wardrobe-sliding",
+    "Guarda-roupa com portas de correr",
+    "wardrobe",
+    2.2,
+    0.65,
+    2.3,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe-sliding"),
+  ],
+
+  [
+    "wardrobe-mirror",
+    "Guarda-roupa com espelho",
+    "wardrobe",
+    2.2,
+    0.62,
+    2.3,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe-mirror"),
+  ],
+
+  [
+    "wardrobe-l",
+    "Guarda-roupa em L",
+    "wardrobe",
+    2.2,
+    1.5,
+    2.35,
+    "Guarda-roupas",
+    "floor",
+    image("wardrobe-l"),
+  ],
+
+  [
+    "wardrobe-planned",
+    "Guarda-roupa planejado",
+    "wardrobe",
+    2.6,
+    0.62,
+    2.4,
+    "Planejados",
+    "floor",
+    image("wardrobe-planned"),
+  ],
+
+  // CLOSETS
+  [
+    "closet-open",
+    "Closet aberto",
+    "wardrobe",
+    2.2,
+    0.55,
+    2.3,
+    "Closets",
+    "floor",
+    image("closet-open"),
+  ],
+
+  [
+    "closet-closed",
+    "Closet fechado",
+    "wardrobe",
+    2.4,
+    0.62,
+    2.35,
+    "Closets",
+    "floor",
+    image("closet-closed"),
+  ],
+
+  // MÓVEIS DE APOIO
+  [
+    "nightstand",
+    "Criado-mudo",
+    "storage",
+    0.5,
+    0.4,
+    0.55,
+    "Apoio",
+    "floor",
+    image("nightstand"),
+  ],
+
+  [
+    "bedside-table",
+    "Mesa de cabeceira",
+    "table",
+    0.48,
+    0.4,
+    0.52,
+    "Apoio",
+    "floor",
+    image("bedside-table"),
+  ],
+
+  [
+    "dresser",
+    "Cômoda",
+    "storage",
+    1.2,
+    0.5,
+    0.9,
+    "Armazenamento",
+    "floor",
+    image("dresser"),
+  ],
+
+  [
+    "shoe-rack-bedroom",
+    "Sapateira",
+    "storage",
+    0.8,
+    0.35,
+    1.05,
+    "Armazenamento",
+    "floor",
+    image("shoe-rack-bedroom"),
+  ],
+
+  [
+    "vanity",
+    "Penteadeira",
+    "desk",
+    1.1,
+    0.5,
+    0.78,
+    "Apoio",
+    "floor",
+    image("vanity"),
+  ],
+
+  [
+    "full-mirror",
+    "Espelho de corpo inteiro",
+    "mirror",
+    0.65,
+    0.06,
+    1.8,
+    "Espelhos",
+    "wall",
+    image("full-mirror"),
+  ],
+
+  [
+    "bed-bench",
+    "Banco para os pés da cama",
+    "chair",
+    1.2,
+    0.4,
+    0.48,
+    "Apoio",
+    "floor",
+    image("bed-bench"),
+  ],
+
+  [
+    "chest",
+    "Baú",
+    "storage",
+    1,
+    0.5,
+    0.55,
+    "Armazenamento",
+    "floor",
+    image("chest"),
+  ],
+
+  [
+    "desk-bedroom",
+    "Escrivaninha",
+    "desk",
+    1.2,
+    0.55,
+    0.76,
+    "Trabalho",
+    "floor",
+    image("desk-bedroom"),
+  ],
+
+  [
+    "shelf-bedroom",
+    "Prateleira",
+    "shelf",
+    1,
+    0.25,
+    0.08,
+    "Armazenamento",
+    "wall",
+    image("shelf-bedroom"),
+  ],
+
+  // ELETRÔNICOS
+  [
+    "tv-bedroom",
+    "Televisão",
+    "tv",
+    1.12,
+    0.08,
+    0.7,
+    "TV",
+    "wall",
+    image("tv-bedroom"),
+  ],
+
+  [
+    "tv-panel-bedroom",
+    "Painel de televisão",
+    "storage",
+    1.6,
+    0.08,
+    1.3,
+    "TV",
+    "wall",
+    image("tv-panel-bedroom"),
+  ],
+
+  // ILUMINAÇÃO
+  [
+    "table-lamp",
+    "Abajur",
+    "light",
+    0.3,
+    0.3,
+    0.52,
+    "Iluminação",
+    "surface",
+    image("table-lamp"),
+  ],
+
+  // CLIMATIZAÇÃO
+  [
+    "ac-bedroom",
+    "Ar-condicionado",
+    "appliance",
+    0.85,
+    0.22,
+    0.3,
+    "Climatização",
+    "wall",
+    image("ac-bedroom"),
+  ],
+] as const satisfies readonly CatalogSpec[];
+
+export const bedroomCatalog = makeCatalog("Quarto", items);

@@ -51,4 +51,65 @@ describe('sincronização da edição 3D', () => {
     expect(persisted).toContain('"graphicsQuality":"high"')
     expect(persisted).toContain('"transformSnap":0.05')
   })
+
+  it('preserva a seleção durante edições consecutivas de propriedades', async () => {
+    const { usePlanStore } = await import('@/store')
+    const state = usePlanStore.getState()
+    state.addFurniture('sofa-3', 2, 2)
+    const selected = usePlanStore.getState().selected
+    expect(selected?.type).toBe('furniture')
+    const id = selected!.id
+
+    usePlanStore.getState().updateFurniture(id, { color: '#c7aa8c' })
+    usePlanStore.getState().updateFurniture(id, { material: 'Tecido bege' })
+    usePlanStore.getState().updateFurniture(id, { width: 2.35 })
+    usePlanStore.getState().updateFurniture(id, { rotation: 45 })
+
+    expect(usePlanStore.getState().selected).toEqual({ type: 'furniture', id })
+    const project = usePlanStore.getState().projects.find(item => item.id === usePlanStore.getState().activeProjectId)!
+    expect(project.furniture.find(item => item.id === id)).toMatchObject({ color: '#c7aa8c', material: 'Tecido bege', width: 2.35, rotation: 45 })
+  })
+
+  it('substitui o modelo preservando transformação, seleção e histórico', async () => {
+    const { usePlanStore } = await import('@/store')
+    usePlanStore.getState().addFurniture('microwave', 2.4, 1.6)
+    const selected = usePlanStore.getState().selected
+    expect(selected?.type).toBe('furniture')
+    if (selected?.type !== 'furniture') return
+    usePlanStore.getState().updateFurniture(selected.id, { rotation: 35, width: .7 })
+    const historyBefore = usePlanStore.getState().history.length
+    usePlanStore.getState().replaceFurniture(selected.id, 'pro-microwave-micro-ondas-de-embutir', true)
+    const state = usePlanStore.getState()
+    const item = state.projects.find(project=>project.id===state.activeProjectId)!.furniture.find(value=>value.id===selected.id)!
+    expect(item).toMatchObject({ definitionId: 'pro-microwave-micro-ondas-de-embutir', rotation: 35, width: .7 })
+    expect(state.selected).toEqual(selected)
+    expect(state.history.length).toBeGreaterThan(historyBefore)
+  })
+
+  it('insere e edita um planejado sem duplicar nem perder sua configuração', async () => {
+    const { usePlanStore } = await import('@/store')
+    const { getPlannedDefinition } = await import('@/features/custom-furniture/catalog/plannedCatalog')
+    const config = structuredClone(getPlannedDefinition('planned-wall-cabinet')!.defaults)
+    Object.assign(config, { width: 1.2, height: .72, depth: .38, elevation: 1.45, doors: 2, material: 'Freijó', doorMaterial: 'Vidro fumê', handleType: 'Concha', handleMaterial: 'Alumínio' })
+    const before = usePlanStore.getState().projects.find(item => item.id === usePlanStore.getState().activeProjectId)!.furniture.length
+
+    usePlanStore.getState().startPlannedFurniturePlacement(config)
+    expect(usePlanStore.getState()).toMatchObject({ tool: 'place-furniture', pendingPlannedFurniture: config })
+    usePlanStore.getState().placePendingPlannedFurniture(8, 8)
+
+    const selected = usePlanStore.getState().selected!
+    const project = usePlanStore.getState().projects.find(item => item.id === usePlanStore.getState().activeProjectId)!
+    const furniture = project.furniture.find(item => item.id === selected.id)!
+    expect(project.furniture).toHaveLength(before + 1)
+    expect(furniture).toMatchObject({ id: selected.id, width: 1.2, height: .72, depth: .38, elevation: 1.45, placementType: 'wall' })
+    expect(furniture.customProperties).toMatchObject({ planned: true, doors: 2, doorMaterial: 'Vidro fumê', handleType: 'Concha', handleMaterial: 'Alumínio' })
+
+    const original = { x: furniture.x, y: furniture.y, rotation: furniture.rotation }
+    usePlanStore.getState().updatePlannedFurniture(furniture.id, { ...config, width: 1.4, drawers: 2 })
+    const updatedProject = usePlanStore.getState().projects.find(item => item.id === project.id)!
+    const updated = updatedProject.furniture.find(item => item.id === furniture.id)!
+    expect(updatedProject.furniture).toHaveLength(before + 1)
+    expect(updated).toMatchObject({ id: furniture.id, width: 1.4, ...original })
+    expect(updated.customProperties).toMatchObject({ drawers: 2, doorMaterial: 'Vidro fumê' })
+  })
 })

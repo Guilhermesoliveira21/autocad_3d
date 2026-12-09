@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+
+    <title>ArqPlan Studio - Gerador de Assets</title>
+
+    <style>
+      body {
+        background: #f4f5f7;
+        font-family: Arial, sans-serif;
+        padding: 32px;
+        color: #25302c;
+      }
+
+      button {
+        background: #263e35;
+        color: white;
+        border: none;
+        padding: 14px 22px;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.5;
+      }
+
+      #gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 16px;
+        margin-top: 24px;
+      }
+
+      .asset {
+        background: white;
+        border: 1px solid #e0e4e2;
+        border-radius: 12px;
+        padding: 16px;
+        text-align: center;
+      }
+
+      img {
+        width: 100%;
+        height: 180px;
+        object-fit: contain;
+      }
+
+      #status {
+        margin: 20px 0;
+        font-size: 14px;
+      }
+
+      a {
+        display: block;
+        margin-top: 12px;
+        color: #2563eb;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>ArqPlan Studio</h1>
+
+    <h2>Gerador de mobiliário humanizado</h2>
+
+    <p>
+      Geração automática de imagens WebP transparentes a partir dos modelos 3D.
+    </p>
+
+    <button id="generate">Gerar todos os móveis</button>
+
+    <div id="status">Aguardando geração...</div>
+
+    <div id="gallery"></div>
+
+    <script type="module">
+      import * as THREE from "three";
+
+      import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+      import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+      import { polyHavenCatalog } from "/src/features/furniture/catalog/polyhaven.ts";
+
+      const RESOLUTION = 1024;
+
+      const loader = new GLTFLoader();
+
+      const renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true,
+      });
+
+      renderer.setPixelRatio(1);
+
+      renderer.setClearColor(0x000000, 0);
+
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+      renderer.toneMappingExposure = 1.15;
+
+      renderer.shadowMap.enabled = true;
+
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+
+      const environment = new RoomEnvironment();
+
+      const environmentMap = pmrem.fromScene(environment);
+
+      scene.environment = environmentMap.texture;
+
+      environment.dispose();
+
+      pmrem.dispose();
+
+      /* Iluminação */
+
+      const ambient = new THREE.HemisphereLight(0xffffff, 0xb5aaa0, 1.4);
+
+      scene.add(ambient);
+
+      const mainLight = new THREE.DirectionalLight(0xffffff, 3);
+
+      mainLight.position.set(-4, 8, 5);
+
+      mainLight.castShadow = true;
+
+      mainLight.shadow.mapSize.set(2048, 2048);
+
+      mainLight.shadow.bias = -0.0002;
+
+      mainLight.shadow.normalBias = 0.01;
+
+      scene.add(mainLight);
+
+      const fillLight = new THREE.DirectionalLight(0xffffff, 1);
+
+      fillLight.position.set(4, 5, -3);
+
+      scene.add(fillLight);
+
+      const disposeModel = (model) => {
+        const geometries = new Set();
+        const materials = new Set();
+        const textures = new Set();
+
+        model.traverse((child) => {
+          if (!child.isMesh) return;
+
+          if (child.geometry) {
+            geometries.add(child.geometry);
+          }
+
+          const list = Array.isArray(child.material)
+            ? child.material
+            : [child.material];
+
+          list.forEach((material) => {
+            if (!material) return;
+
+            materials.add(material);
+
+            Object.values(material).forEach((value) => {
+              if (value?.isTexture) {
+                textures.add(value);
+              }
+            });
+          });
+        });
+
+        textures.forEach((t) => t.dispose());
+
+        materials.forEach((m) => m.dispose());
+
+        geometries.forEach((g) => g.dispose());
+      };
+
+      /* Gerar representação superior */
+
+      async function generateAsset(item) {
+        const gltf = await loader.loadAsync(item.model3D);
+
+        const model = gltf.scene;
+
+        const wrapper = new THREE.Group();
+
+        wrapper.add(model);
+
+        scene.add(wrapper);
+
+        try {
+          model.updateMatrixWorld(true);
+
+          const box = new THREE.Box3().setFromObject(model);
+
+          const size = box.getSize(new THREE.Vector3());
+
+          const center = box.getCenter(new THREE.Vector3());
+
+          if (
+            !Number.isFinite(size.x) ||
+            !Number.isFinite(size.z) ||
+            size.x <= 0 ||
+            size.z <= 0
+          ) {
+            throw new Error("Dimensões inválidas do modelo");
+          }
+
+          model.position.sub(center);
+
+          model.updateMatrixWorld(true);
+
+          const aspect = size.x / size.z;
+
+          const imageWidth =
+            aspect >= 1
+              ? RESOLUTION
+              : Math.max(1, Math.round(RESOLUTION * aspect));
+
+          const imageHeight =
+            aspect >= 1
+              ? Math.max(1, Math.round(RESOLUTION / aspect))
+              : RESOLUTION;
+
+          renderer.setSize(imageWidth, imageHeight);
+
+          model.traverse((child) => {
+            if (child.isMesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+            }
+          });
+
+          const padding = 1.015;
+
+          const camera = new THREE.OrthographicCamera(
+            (-size.x / 2) * padding,
+            (size.x / 2) * padding,
+            (size.z / 2) * padding,
+            (-size.z / 2) * padding,
+            0.01,
+            100,
+          );
+
+          /* Vista superior de 90 graus */
+
+          camera.position.set(0, Math.max(5, size.y + 3), 0);
+
+          camera.up.set(0, 0, -1);
+
+          camera.lookAt(0, 0, 0);
+
+          camera.updateProjectionMatrix();
+
+          renderer.render(scene, camera);
+
+          const blob = await new Promise((resolve, reject) => {
+            renderer.domElement.toBlob(
+              (result) => {
+                if (!result) {
+                  reject(new Error("Falha ao exportar"));
+                  return;
+                }
+
+                resolve(result);
+              },
+              "image/webp",
+              0.95,
+            );
+          });
+
+          if (blob.type !== "image/webp") {
+            throw new Error("Exportação WebP não suportada");
+          }
+
+          return blob;
+        } finally {
+          scene.remove(wrapper);
+
+          disposeModel(model);
+        }
+      }
+
+      /* Interface e exportação */
+
+      const gallery = document.getElementById("gallery");
+
+      const status = document.getElementById("status");
+
+      const button = document.getElementById("generate");
+
+      const previewUrls = [];
+
+      button.onclick = async () => {
+        let directory = null;
+
+        if ("showDirectoryPicker" in window) {
+          try {
+            directory = await window.showDirectoryPicker({
+              mode: "readwrite",
+            });
+          } catch {
+            directory = null;
+          }
+        }
+
+        button.disabled = true;
+
+        previewUrls.forEach((url) => URL.revokeObjectURL(url));
+
+        previewUrls.length = 0;
+
+        gallery.innerHTML = "";
+
+        let success = 0;
+
+        let errors = 0;
+
+        for (let index = 0; index < polyHavenCatalog.length; index++) {
+          const item = polyHavenCatalog[index];
+
+          status.textContent =
+            `Gerando ${index + 1}/` +
+            `${polyHavenCatalog.length}: ` +
+            `${item.name}`;
+
+          try {
+            const blob = await generateAsset(item);
+
+            const filename = `${item.id}.webp`;
+
+            const url = URL.createObjectURL(blob);
+
+            previewUrls.push(url);
+
+            const card = document.createElement("div");
+
+            card.className = "asset";
+
+            const image = document.createElement("img");
+
+            image.src = url;
+
+            const title = document.createElement("p");
+
+            title.textContent = item.name;
+
+            const download = document.createElement("a");
+
+            download.href = url;
+
+            download.download = filename;
+
+            download.textContent = "Baixar " + filename;
+
+            card.append(image, title, download);
+
+            gallery.appendChild(card);
+
+            if (directory) {
+              const file = await directory.getFileHandle(filename, {
+                create: true,
+              });
+
+              const writable = await file.createWritable();
+
+              await writable.write(blob);
+
+              await writable.close();
+            }
+
+            success++;
+          } catch (error) {
+            console.error(item.id, error);
+
+            const message = document.createElement("p");
+
+            message.textContent = `Erro em ${item.name}: ${error.message}`;
+
+            gallery.appendChild(message);
+
+            errors++;
+          }
+        }
+
+        status.textContent =
+          `Finalizado! ${success} gerados, ` + `${errors} erros.`;
+
+        button.disabled = false;
+      };
+    </script>
+  </body>
+</html>

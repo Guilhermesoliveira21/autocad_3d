@@ -17,15 +17,47 @@ body,
   padding: 0;
 }
 
-html { scroll-behavior: smooth; }
-body { min-height: 100dvh; }
-body.editor-active { overflow: hidden; }
-body:not(.editor-active) { overflow: auto; }
-#root { min-height: 100dvh; max-width: none; border: 0; text-align: initial; }
+html {
+  scroll-behavior: smooth;
+}
+body {
+  min-height: 100dvh;
+}
+body.editor-active {
+  overflow: hidden;
+}
+body:not(.editor-active) {
+  overflow: auto;
+}
+#root {
+  min-height: 100dvh;
+  max-width: none;
+  border: 0;
+  text-align: initial;
+}
 
-*, *::before, *::after { box-sizing: border-box; }
-button, input, select, textarea { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 3px solid #34d399; outline-offset: 3px; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 3px solid #34d399;
+  outline-offset: 3px;
+}
 
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

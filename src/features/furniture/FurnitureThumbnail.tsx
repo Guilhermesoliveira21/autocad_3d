@@ -1,10 +1,12 @@
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 import type { FurnitureDefinition } from '../../types'
+import { FurnitureIcon } from './FurnitureIconMap'
 
 const Stroke = ({ children }: { children: ReactNode }) => <g fill="none" stroke="#40504b" strokeWidth="2" strokeLinejoin="round">{children}</g>
 
 export const FurnitureThumbnail = memo(function FurnitureThumbnail({ item }: { item: FurnitureDefinition }) {
+  if(item.modelFormat==='gltf'&&item.thumbnail.startsWith('/'))return <><img src={item.thumbnail} alt={`Miniatura real de ${item.name}`} loading="lazy"/><span className="furniture-kind-icon" title="Modelo 3D CC0"><FurnitureIcon kind={item.kind}/></span></>
   const fill = item.color, secondary = item.secondaryColor
   const common = { vectorEffect: 'non-scaling-stroke' as const }
   const drawing = (() => {
@@ -26,5 +28,5 @@ export const FurnitureThumbnail = memo(function FurnitureThumbnail({ item }: { i
     if (item.kind === 'washer' || item.kind === 'appliance') return <Stroke><rect x="19" y="8" width="58" height="70" rx="5" fill={fill}/><circle cx="48" cy="49" r="20" fill="#91a9aa"/><circle cx="48" cy="49" r="13" fill="#d8e5e5"/><path d="M26 18h20M65 18h4"/></Stroke>
     return <Stroke><rect x="16" y="13" width="64" height="62" rx="5" fill={fill}/><path d="M24 25h48M24 38h48M24 51h48"/></Stroke>
   })()
-  return <svg viewBox="0 0 96 86" role="img" aria-label={`Miniatura de ${item.name}`}><g {...common}>{drawing}</g></svg>
+  return <><svg viewBox="0 0 96 86" role="img" aria-label={`Miniatura de ${item.name}`}><g {...common}>{drawing}</g></svg><span className="furniture-kind-icon" title={item.kind}><FurnitureIcon kind={item.kind}/></span></>
 })

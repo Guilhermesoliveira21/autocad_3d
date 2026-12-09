@@ -1,25 +1,754 @@
-import { useCallback, useState } from 'react'
-import type { Point, Wall, WallSettings } from '../../types'
-import { calculateWallAngle, calculateWallEndpoint, calculateWallLength, nearestConnection, snapWallEndpoint } from './wallGeometry'
+import { useCallback, useState } from "react";
 
-export function useWallDrawing({walls,settings,addWall}:{walls:Wall[];settings:WallSettings;addWall:(start:Point,end:Point)=>void}){
-  const [start,setStart]=useState<Point|null>(null)
-  const [end,setEnd]=useState<Point|null>(null)
-  const update=useCallback((point:Point,modifiers:{altKey:boolean;shiftKey:boolean})=>{
-    if(!start)return
-    const connection=settings.connectedMode&&!modifiers.altKey?nearestConnection(point,walls):undefined
-    const target=connection??snapWallEndpoint(start,point,settings.angleIncrement,settings.lengthIncrement,!settings.snapEnabled||modifiers.altKey,modifiers.shiftKey)
-    setEnd(target)
-  },[start,settings,walls])
-  const click=useCallback((point:Point,modifiers:{altKey:boolean;shiftKey:boolean})=>{
-    if(!start){const connected=settings.connectedMode&&!modifiers.altKey?nearestConnection(point,walls):undefined;const origin=connected??point;setStart(origin);setEnd(origin);return}
-    const connection=settings.connectedMode&&!modifiers.altKey?nearestConnection(point,walls):undefined
-    const target=connection??snapWallEndpoint(start,point,settings.angleIncrement,settings.lengthIncrement,!settings.snapEnabled||modifiers.altKey,modifiers.shiftKey)
-    if(calculateWallLength({start,end:target})>=.1){addWall(start,target);setStart(target);setEnd(target)}
-  },[start,settings,walls,addWall])
-  const confirm=useCallback(()=>{if(start&&end&&calculateWallLength({start,end})>=.1){addWall(start,end);setStart(end);setEnd(end)}},[start,end,addWall])
-  const cancel=useCallback(()=>{setStart(null);setEnd(null)},[])
-  const setLength=useCallback((length:number)=>{if(start&&end)setEnd(calculateWallEndpoint(start,Math.max(.1,length),calculateWallAngle({start,end})))},[start,end])
-  const setAngle=useCallback((angle:number)=>{if(start&&end)setEnd(calculateWallEndpoint(start,Math.max(.1,calculateWallLength({start,end})),angle))},[start,end])
-  return {start,end,active:!!start,length:start&&end?calculateWallLength({start,end}):0,angle:start&&end?calculateWallAngle({start,end}):0,click,update,confirm,cancel,setLength,setAngle}
+import type { Point, Wall, WallSettings } from "../../types";
+
+import {
+  calculateWallAngle,
+  calculateWallEndpoint,
+  calculateWallLength,
+  nearestConnection,
+  snapWallEndpoint,
+} from "./wallGeometry";
+
+/* =========================================
+   CONFIGURATION
+========================================= */
+
+const DRAWING_CONFIG = {
+  minLength: 0.1,
+
+  precision: 6,
+
+  connectionTolerance: 0.12,
+
+  alignmentTolerance: 0.06,
+
+  intersectionTolerance: 0.000001,
+
+  duplicateTolerance: 0.005,
+};
+
+/* =========================================
+   TYPES
+========================================= */
+
+type DrawingModifiers = {
+  altKey: boolean;
+  shiftKey: boolean;
+};
+
+type DrawingOverrides = {
+  length?: number;
+  angle?: number;
+};
+
+type UseWallDrawingProps = {
+  walls: Wall[];
+
+  settings: WallSettings;
+
+  addWall: (start: Point, end: Point) => void;
+};
+
+type SnapType =
+  | "none"
+  | "endpoint"
+  | "intersection"
+  | "segment"
+  | "alignment"
+  | "angle";
+
+type SnapResult = {
+  point: Point;
+  type: SnapType;
+};
+
+/* =========================================
+   BASIC GEOMETRY
+========================================= */
+
+function isValidPoint(point: Point) {
+  return Number.isFinite(point.x) && Number.isFinite(point.y);
+}
+
+function distance(a: Point, b: Point) {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function normalizeAngle(angle: number) {
+  return ((angle % 360) + 360) % 360;
+}
+
+function roundCoordinate(value: number) {
+  const factor = 10 ** DRAWING_CONFIG.precision;
+
+  return Math.round(value * factor) / factor;
+}
+
+function normalizePoint(point: Point): Point {
+  return {
+    x: roundCoordinate(point.x),
+    y: roundCoordinate(point.y),
+  };
+}
+
+function samePoint(
+  a: Point,
+  b: Point,
+  tolerance = DRAWING_CONFIG.duplicateTolerance,
+) {
+  return distance(a, b) <= tolerance;
+}
+
+/* =========================================
+   POINT PROJECTION
+========================================= */
+
+function projectPointToSegment(point: Point, start: Point, end: Point) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+
+  const lengthSquared = dx * dx + dy * dy;
+
+  if (lengthSquared < DRAWING_CONFIG.intersectionTolerance ** 2) {
+    return null;
+  }
+
+  const t = Math.max(
+    0,
+    Math.min(
+      1,
+      ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared,
+    ),
+  );
+
+  const projected = {
+    x: start.x + dx * t,
+    y: start.y + dy * t,
+  };
+
+  return {
+    point: projected,
+    distance: distance(point, projected),
+    offset: t,
+  };
+}
+
+/* =========================================
+   SEGMENT INTERSECTION
+========================================= */
+
+function segmentIntersection(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+): Point | null {
+  const rx = b.x - a.x;
+  const ry = b.y - a.y;
+
+  const sx = d.x - c.x;
+  const sy = d.y - c.y;
+
+  const denominator = rx * sy - ry * sx;
+
+  if (Math.abs(denominator) < DRAWING_CONFIG.intersectionTolerance) {
+    return null;
+  }
+
+  const qx = c.x - a.x;
+  const qy = c.y - a.y;
+
+  const t = (qx * sy - qy * sx) / denominator;
+
+  const u = (qx * ry - qy * rx) / denominator;
+
+  if (t < 0 || t > 1 || u < 0 || u > 1) {
+    return null;
+  }
+
+  return {
+    x: a.x + t * rx,
+    y: a.y + t * ry,
+  };
+}
+
+/* =========================================
+   WALL SEGMENT SNAP
+
+   Permite conectar uma parede nova
+   no meio de uma parede existente.
+========================================= */
+
+function findSegmentSnap(point: Point, walls: Wall[]): Point | undefined {
+  let closest: Point | undefined;
+
+  let minimumDistance = DRAWING_CONFIG.connectionTolerance;
+
+  for (const wall of walls) {
+    const projection = projectPointToSegment(point, wall.start, wall.end);
+
+    if (!projection) continue;
+
+    if (projection.distance <= minimumDistance) {
+      minimumDistance = projection.distance;
+
+      closest = projection.point;
+    }
+  }
+
+  return closest;
+}
+
+/* =========================================
+   INTERSECTION SNAP
+========================================= */
+
+function findIntersectionSnap(
+  start: Point,
+  target: Point,
+  walls: Wall[],
+): Point | undefined {
+  let closest: Point | undefined;
+
+  let minimumDistance = DRAWING_CONFIG.connectionTolerance;
+
+  for (const wall of walls) {
+    const intersection = segmentIntersection(
+      start,
+      target,
+      wall.start,
+      wall.end,
+    );
+
+    if (!intersection) continue;
+
+    if (samePoint(intersection, start)) {
+      continue;
+    }
+
+    const currentDistance = distance(intersection, target);
+
+    if (currentDistance <= minimumDistance) {
+      minimumDistance = currentDistance;
+
+      closest = intersection;
+    }
+  }
+
+  return closest;
+}
+
+/* =========================================
+   ALIGNMENT SNAP
+
+   Alinha extremidades com coordenadas
+   de outras paredes.
+========================================= */
+
+function findAlignmentSnap(point: Point, walls: Wall[]): Point {
+  let x = point.x;
+  let y = point.y;
+
+  let minimumX = DRAWING_CONFIG.alignmentTolerance;
+
+  let minimumY = DRAWING_CONFIG.alignmentTolerance;
+
+  for (const wall of walls) {
+    const candidates = [wall.start, wall.end];
+
+    for (const candidate of candidates) {
+      const deltaX = Math.abs(point.x - candidate.x);
+
+      const deltaY = Math.abs(point.y - candidate.y);
+
+      if (deltaX < minimumX) {
+        minimumX = deltaX;
+        x = candidate.x;
+      }
+
+      if (deltaY < minimumY) {
+        minimumY = deltaY;
+        y = candidate.y;
+      }
+    }
+  }
+
+  return { x, y };
+}
+
+/* =========================================
+   DUPLICATE WALL VALIDATION
+========================================= */
+
+function hasDuplicateWall(start: Point, end: Point, walls: Wall[]): boolean {
+  return walls.some((wall) => {
+    const sameDirection =
+      samePoint(start, wall.start) && samePoint(end, wall.end);
+
+    const oppositeDirection =
+      samePoint(start, wall.end) && samePoint(end, wall.start);
+
+    return sameDirection || oppositeDirection;
+  });
+}
+
+function validateSegment(start: Point, end: Point, walls: Wall[]): boolean {
+  if (!isValidPoint(start) || !isValidPoint(end)) {
+    return false;
+  }
+
+  const length = calculateWallLength({
+    start,
+    end,
+  });
+
+  if (!Number.isFinite(length) || length < DRAWING_CONFIG.minLength) {
+    return false;
+  }
+
+  return !hasDuplicateWall(start, end, walls);
+}
+
+/* =========================================
+   RESOLVE START POINT
+========================================= */
+
+function resolveStartPoint(
+  point: Point,
+  walls: Wall[],
+  settings: WallSettings,
+  modifiers: DrawingModifiers,
+): SnapResult {
+  if (modifiers.altKey || !settings.connectedMode) {
+    return {
+      point: normalizePoint(point),
+      type: "none",
+    };
+  }
+
+  const connection = nearestConnection(point, walls);
+
+  if (connection) {
+    return {
+      point: normalizePoint(connection),
+      type: "endpoint",
+    };
+  }
+
+  const segment = findSegmentSnap(point, walls);
+
+  if (segment) {
+    return {
+      point: normalizePoint(segment),
+      type: "segment",
+    };
+  }
+
+  return {
+    point: normalizePoint(point),
+    type: "none",
+  };
+}
+
+/* =========================================
+   RESOLVE END POINT
+========================================= */
+
+function resolveEndPoint(
+  start: Point,
+  point: Point,
+  walls: Wall[],
+  settings: WallSettings,
+  modifiers: DrawingModifiers,
+): SnapResult {
+  /* ALT: desenho livre */
+
+  if (modifiers.altKey) {
+    return {
+      point: normalizePoint(point),
+      type: "none",
+    };
+  }
+
+  /* Conexão com extremidades */
+
+  if (settings.connectedMode) {
+    const connection = nearestConnection(point, walls);
+
+    if (connection) {
+      return {
+        point: normalizePoint(connection),
+        type: "endpoint",
+      };
+    }
+  }
+
+  /* Snap angular e comprimento */
+
+  const target = snapWallEndpoint(
+    start,
+    point,
+    settings.angleIncrement,
+    settings.lengthIncrement,
+    !settings.snapEnabled,
+    modifiers.shiftKey,
+  );
+
+  /* Interseções e conexões em T */
+
+  if (settings.connectedMode) {
+    const intersection = findIntersectionSnap(start, target, walls);
+
+    if (intersection) {
+      return {
+        point: normalizePoint(intersection),
+        type: "intersection",
+      };
+    }
+
+    // Evita que o snap de segmento
+    // desfaça a restrição angular.
+
+    if (!modifiers.shiftKey && !settings.snapEnabled) {
+      const segment = findSegmentSnap(point, walls);
+
+      if (segment) {
+        return {
+          point: normalizePoint(segment),
+          type: "segment",
+        };
+      }
+    }
+  }
+
+  /* Alinhamento livre com outras paredes */
+
+  if (settings.connectedMode && !settings.snapEnabled && !modifiers.shiftKey) {
+    const aligned = findAlignmentSnap(target, walls);
+
+    if (!samePoint(aligned, target)) {
+      return {
+        point: normalizePoint(aligned),
+        type: "alignment",
+      };
+    }
+  }
+
+  return {
+    point: normalizePoint(target),
+
+    type: settings.snapEnabled || modifiers.shiftKey ? "angle" : "none",
+  };
+}
+
+/* =========================================
+   MAIN HOOK
+========================================= */
+
+export function useWallDrawing({
+  walls,
+  settings,
+  addWall,
+}: UseWallDrawingProps) {
+  const [start, setStart] = useState<Point | null>(null);
+
+  const [end, setEnd] = useState<Point | null>(null);
+
+  const [segmentId, setSegmentId] = useState(0);
+
+  const [snapType, setSnapType] = useState<SnapType>("none");
+
+  const [snapPoint, setSnapPoint] = useState<Point | null>(null);
+
+  const [error, setError] = useState<string | null>(null);
+
+  /* =======================================
+     COMMIT SEGMENT
+  ======================================= */
+
+  const commitSegment = useCallback(
+    (origin: Point, target: Point) => {
+      const normalizedOrigin = normalizePoint(origin);
+
+      const normalizedTarget = normalizePoint(target);
+
+      if (!validateSegment(normalizedOrigin, normalizedTarget, walls)) {
+        setError("Segmento inválido, muito curto ou duplicado.");
+
+        return false;
+      }
+
+      addWall(normalizedOrigin, normalizedTarget);
+
+      // Continua o desenho a partir
+      // da extremidade recém-criada.
+
+      setStart(normalizedTarget);
+
+      setEnd(normalizedTarget);
+
+      setSegmentId((value) => value + 1);
+
+      setSnapType("none");
+
+      setSnapPoint(null);
+
+      setError(null);
+
+      return true;
+    },
+    [walls, addWall],
+  );
+
+  /* =======================================
+     UPDATE PREVIEW
+  ======================================= */
+
+  const update = useCallback(
+    (point: Point, modifiers: DrawingModifiers) => {
+      if (!start || !isValidPoint(point)) {
+        return;
+      }
+
+      const result = resolveEndPoint(start, point, walls, settings, modifiers);
+
+      setEnd(result.point);
+
+      setSnapType(result.type);
+
+      setSnapPoint(result.type !== "none" ? result.point : null);
+
+      setError(null);
+    },
+    [start, walls, settings],
+  );
+
+  /* =======================================
+     CLICK
+  ======================================= */
+
+  const click = useCallback(
+    (point: Point, modifiers: DrawingModifiers) => {
+      if (!isValidPoint(point)) {
+        return;
+      }
+
+      /* Inicia um novo desenho */
+
+      if (!start) {
+        const result = resolveStartPoint(point, walls, settings, modifiers);
+
+        setStart(result.point);
+
+        setEnd(result.point);
+
+        setSnapType(result.type);
+
+        setSnapPoint(result.type !== "none" ? result.point : null);
+
+        setError(null);
+
+        setSegmentId((value) => value + 1);
+
+        return;
+      }
+
+      /* Confirma o próximo segmento */
+
+      const result = resolveEndPoint(start, point, walls, settings, modifiers);
+
+      commitSegment(start, result.point);
+    },
+    [start, walls, settings, commitSegment],
+  );
+
+  /* =======================================
+     CONFIRM WITH EXACT DIMENSIONS
+  ======================================= */
+
+  const confirm = useCallback(
+    (overrides?: DrawingOverrides) => {
+      if (!start || !end) return;
+
+      const length =
+        overrides?.length ??
+        calculateWallLength({
+          start,
+          end,
+        });
+
+      const angle =
+        overrides?.angle ??
+        calculateWallAngle({
+          start,
+          end,
+        });
+
+      if (
+        !Number.isFinite(length) ||
+        !Number.isFinite(angle) ||
+        length < DRAWING_CONFIG.minLength
+      ) {
+        setError("Informe um comprimento e um ângulo válidos.");
+
+        return;
+      }
+
+      const hasOverride =
+        overrides?.length !== undefined || overrides?.angle !== undefined;
+
+      // Sem edição numérica, mantém
+      // exatamente o ponto conectado.
+
+      const target = hasOverride
+        ? calculateWallEndpoint(start, length, normalizeAngle(angle))
+        : end;
+
+      commitSegment(start, target);
+    },
+    [start, end, commitSegment],
+  );
+
+  /* =======================================
+     CANCEL
+  ======================================= */
+
+  const cancel = useCallback(() => {
+    setStart(null);
+
+    setEnd(null);
+
+    setSnapPoint(null);
+
+    setSnapType("none");
+
+    setError(null);
+  }, []);
+
+  /* =======================================
+     SET EXACT LENGTH
+  ======================================= */
+
+  const setLength = useCallback(
+    (length: number) => {
+      if (
+        !start ||
+        !end ||
+        !Number.isFinite(length) ||
+        length < DRAWING_CONFIG.minLength
+      ) {
+        return;
+      }
+
+      const angle = calculateWallAngle({
+        start,
+        end,
+      });
+
+      const target = calculateWallEndpoint(start, length, angle);
+
+      setEnd(normalizePoint(target));
+
+      setSnapType("none");
+
+      setSnapPoint(null);
+
+      setError(null);
+    },
+    [start, end],
+  );
+
+  /* =======================================
+     SET EXACT ANGLE
+  ======================================= */
+
+  const setAngle = useCallback(
+    (angle: number) => {
+      if (!start || !end || !Number.isFinite(angle)) {
+        return;
+      }
+
+      const length = Math.max(
+        DRAWING_CONFIG.minLength,
+        calculateWallLength({
+          start,
+          end,
+        }),
+      );
+
+      const target = calculateWallEndpoint(
+        start,
+        length,
+        normalizeAngle(angle),
+      );
+
+      setEnd(normalizePoint(target));
+
+      setSnapType("none");
+
+      setSnapPoint(null);
+
+      setError(null);
+    },
+    [start, end],
+  );
+
+  /* =======================================
+     CURRENT METRICS
+  ======================================= */
+
+  const length =
+    start && end
+      ? calculateWallLength({
+          start,
+          end,
+        })
+      : 0;
+
+  const angle =
+    start && end
+      ? normalizeAngle(
+          calculateWallAngle({
+            start,
+            end,
+          }),
+        )
+      : 0;
+
+  /* =======================================
+     PUBLIC API
+  ======================================= */
+
+  return {
+    start,
+
+    end,
+
+    segmentId,
+
+    active: Boolean(start),
+
+    length,
+
+    angle,
+
+    snapType,
+
+    snapPoint,
+
+    error,
+
+    click,
+
+    update,
+
+    confirm,
+
+    cancel,
+
+    setLength,
+
+    setAngle,
+  };
 }

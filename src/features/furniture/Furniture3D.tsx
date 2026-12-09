@@ -1,113 +1,2181 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
-import { ContactShadows, Edges, Grid, OrbitControls, RoundedBox, TransformControls } from '@react-three/drei'
-import { CanvasTexture, RepeatWrapping, Shape, SRGBColorSpace, type Group } from 'three'
-import { activeProject, usePlanStore } from '../../store'
-import type { ElectricalPoint, FurnitureInstance, Point, Wall, WallOpening, WallSurfaceMaterial } from '../../types'
-import { getDefinition } from './catalog'
-import { Dimensions3D } from '../dimensions/Dimensions3D'
-import { findClosedWallPolygons } from '../walls/wallGeometry'
-import { isRenderableOpening } from '../construction/openingGeometry'
-import { PlannedFurnitureGeometry } from '../custom-furniture/models/PlannedFurnitureModel'
-import { plannedConfigFromItem } from '../custom-furniture/utils/plannedConfig'
-import { furnitureMaterialProfile, wallMaterialProfile } from '../editor3d/materialProfiles'
-import '../editor3d/editor3d.css'
-import { projectRotationToScene, projectToScene, sceneRotationToProject, sceneToProject } from '../editor3d/utils/coordinateConverter'
-import { Editor3DToolbar, type Editor3DTool } from '../editor3d/components/Editor3DToolbar'
-import { GraphicsQualitySelector } from '../editor3d/components/GraphicsQualitySelector'
-import { useKeyboardShortcuts3D } from '../editor3d/hooks/useKeyboardShortcuts3D'
-import { ObjectPlacementPreview } from '../editor3d/components/ObjectPlacementPreview'
+import {
+  createContext,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import {
+  EffectComposer,
+  N8AO,
+  SMAA,
+  ToneMapping,
+} from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
+import {
+  ContactShadows,
+  Environment,
+  Lightformer,
+  Edges,
+  Grid,
+  OrbitControls,
+  RoundedBox,
+  TransformControls,
+} from "@react-three/drei";
+import {
+  ACESFilmicToneMapping,
+  HalfFloatType,
+  PCFShadowMap,
+  CanvasTexture,
+  BoxGeometry,
+  Color,
+  Object3D,
+  RepeatWrapping,
+  Shape,
+  SRGBColorSpace,
+  type Group,
+} from "three";
+import {
+  activeProject,
+  usePlanStore,
+  DEFAULT_WALL_BASEBOARD,
+  DEFAULT_WALL_TOP_CAP,
+} from "../../store";
+import type {
+  ElectricalPoint,
+  FurnitureInstance,
+  Point,
+  Project,
+  Wall,
+  WallOpening,
+  WallSurfaceMaterial,
+} from "../../types";
+import { getDefinition } from "./catalog";
+import { Dimensions3D } from "../dimensions/Dimensions3D";
+import { findClosedWallPolygons } from "../walls/wallGeometry";
+import { isRenderableOpening } from "../construction/openingGeometry";
+import { PlannedFurnitureGeometry } from "../custom-furniture/models/PlannedFurnitureModel";
+import { plannedConfigFromItem } from "../custom-furniture/utils/plannedConfig";
+import {
+  furnitureMaterialProfile,
+  wallMaterialProfile,
+} from "../editor3d/materialProfiles";
+import "../editor3d/editor3d.css";
+import {
+  projectRotationToScene,
+  projectToScene,
+  sceneRotationToProject,
+  sceneToProject,
+} from "../editor3d/utils/coordinateConverter";
+import {
+  Editor3DToolbar,
+  type Editor3DTool,
+} from "../editor3d/components/Editor3DToolbar";
+import {
+  GraphicsQualitySelector,
+  getGraphicsQualityProfile,
+} from "../editor3d/components/GraphicsQualitySelector";
+import { useKeyboardShortcuts3D } from "../editor3d/hooks/useKeyboardShortcuts3D";
+import { ObjectPlacementPreview } from "../editor3d/components/ObjectPlacementPreview";
+import { useFurnitureDrag3D } from "./hooks/useFurnitureDrag3D";
+import { FurnitureGLTF } from "./components/FurnitureGLTF";
+import { FurnitureProcedural3D } from "./components/FurnitureProcedural3D";
+import { PlannedFurniturePlacementPreview } from "../custom-furniture/components/PlannedFurniturePlacementPreview";
+import { defaultFurnitureLayer, isEntityVisible } from "../layers/layerModel";
+import { calculateProjectBounds } from "../geometry/projectBounds";
+import { SceneCameraController } from "../editor3d/components/SceneCameraController";
+import { ScenePerformanceMonitor } from "../editor3d/components/ScenePerformanceMonitor";
+import { SceneViewControls } from "../editor3d/components/SceneViewControls";
+import type {
+  CameraMode,
+  SceneMetrics,
+  WallDisplayMode,
+} from "../editor3d/types";
 
-const EMPTY_ELECTRICAL_POINTS: ElectricalPoint[]=[]
-const FurnitureMaterialContext=createContext({roughness:.64,metalness:0,clearcoat:.08,clearcoatRoughness:.4})
+const EMPTY_ELECTRICAL_POINTS: ElectricalPoint[] = [];
+const visibleProjectCache = new WeakMap<Project, Project>();
+const visibleProject3D = (project: Project) => {
+  const cached = visibleProjectCache.get(project);
+  if (cached) return cached;
+  const walls = project.walls.filter((item) =>
+      isEntityVisible(project, item, "walls", "3d"),
+    ),
+    rooms = project.rooms.filter((item) =>
+      isEntityVisible(project, item, "floors", "3d"),
+    ),
+    value = {
+      ...project,
+      walls,
+      rooms,
+      furniture: (project.furniture ?? []).filter((item) =>
+        isEntityVisible(project, item, defaultFurnitureLayer(item), "3d"),
+      ),
+      openings: (project.openings ?? []).filter((item) =>
+        isEntityVisible(
+          project,
+          item,
+          item.kind === "door" ? "doors" : "windows",
+          "3d",
+        ),
+      ),
+    };
+  visibleProjectCache.set(project, value);
+  return value;
+};
+const FurnitureMaterialContext = createContext({
+  roughness: 0.64,
+  metalness: 0,
+  clearcoat: 0.08,
+  clearcoatRoughness: 0.4,
+});
 
-function BoxPart({ position, scale, color }: { position: [number,number,number]; scale: [number,number,number]; color: string }) { const radius=Math.max(.004,Math.min(scale[0],scale[1],scale[2])*.08),material=useContext(FurnitureMaterialContext);return <RoundedBox castShadow receiveShadow position={position} args={scale} radius={radius} smoothness={3}><meshPhysicalMaterial color={color} {...material}/></RoundedBox> }
-function PolygonFloor({points}:{points:Point[]}){const shape=useMemo(()=>{const value=new Shape();points.forEach((point,index)=>index?value.lineTo(point.x,-point.y):value.moveTo(point.x,-point.y));value.closePath();return value},[points]);return <mesh receiveShadow position={[0,-.02,0]} rotation={[-Math.PI/2,0,0]}><shapeGeometry args={[shape]}/><meshStandardMaterial color="#dce8e5" roughness={.88}/></mesh>}
-function RoomFloor({room}:{room:ReturnType<typeof activeProject>['rooms'][number]}){
-  const selected=usePlanStore(state=>state.selected?.type==='room'&&state.selected.id===room.id),setSelected=usePlanStore(state=>state.setSelected),[hovered,setHovered]=useState(false)
-  const texture=useMemo(()=>{if(!room.floorFinish)return null;const floor=room.floorFinish,canvas=document.createElement('canvas'),context=canvas.getContext('2d');canvas.width=canvas.height=128;if(!context)return null;context.fillStyle=floor.color;context.fillRect(0,0,128,128);context.strokeStyle=floor.groutColor;context.lineWidth=Math.max(1,floor.groutWidth/floor.tileWidth*128);context.strokeRect(0,0,128,128);context.beginPath();if(floor.pattern==='brick'||floor.pattern==='alternating'){context.moveTo(64,0);context.lineTo(64,3);context.moveTo(64,125);context.lineTo(64,128);if(floor.pattern==='alternating'){context.moveTo(0,64);context.lineTo(128,64)}}if(floor.pattern==='herringbone'){for(let offset=-128;offset<256;offset+=32){context.moveTo(offset,128);context.lineTo(offset+128,0);context.moveTo(offset,0);context.lineTo(offset+128,128)}}if(floor.pattern==='chevron'){for(let y=0;y<=128;y+=32){context.moveTo(0,y+16);context.lineTo(64,y-16);context.lineTo(128,y+16)}}context.stroke();const value=new CanvasTexture(canvas);value.colorSpace=SRGBColorSpace;value.wrapS=value.wrapT=RepeatWrapping;value.repeat.set(room.width/floor.tileWidth,room.length/floor.tileLength);value.rotation=(floor.rotation+(floor.pattern==='diagonal'?45:0))*Math.PI/180;value.center.set(.5,.5);return value},[room.floorFinish,room.width,room.length])
-  const polished=/polido/i.test(room.floorFinish?.finish??'')
-  return <mesh receiveShadow position={[room.x+room.width/2,.001,room.y+room.length/2]} rotation={[-Math.PI/2,0,0]} onClick={event=>{event.stopPropagation();setSelected({type:'room',id:room.id})}} onPointerOver={event=>{event.stopPropagation();setHovered(true)}} onPointerOut={()=>setHovered(false)}><planeGeometry args={[room.width,room.length]}/><meshPhysicalMaterial map={texture} color={room.floorFinish?'#ffffff':room.color} roughness={room.floorFinish?.roughness??.88} clearcoat={polished ? .5 : .05} clearcoatRoughness={polished ? .12 : .5} emissive={selected?'#168b67':hovered?'#315248':'#000000'} emissiveIntensity={selected ? .16 : hovered ? .06 : 0}/>{selected&&<Edges color="#1ac58b" lineWidth={2}/>}</mesh>
+function BoxPart({
+  position,
+  scale,
+  color,
+}: {
+  position: [number, number, number];
+  scale: [number, number, number];
+  color: string;
+}) {
+  const radius = Math.max(0.004, Math.min(scale[0], scale[1], scale[2]) * 0.08),
+    material = useContext(FurnitureMaterialContext);
+  return (
+    <RoundedBox
+      castShadow
+      receiveShadow
+      position={position}
+      args={scale}
+      radius={radius}
+      smoothness={3}
+    >
+      <meshPhysicalMaterial color={color} {...material} />
+    </RoundedBox>
+  );
 }
-function FurnitureModel({ item, transformMode = 'translate', active = true }: { item: FurnitureInstance; transformMode?: 'translate' | 'rotate' | 'scale'; active?: boolean }) {
-  const selected=usePlanStore(state=>state.selected?.type==='furniture'&&state.selected.id===item.id),translationSnap=usePlanStore(state=>state.transformSnap),rotationSnap=usePlanStore(state=>state.rotationSnap),setSelected=usePlanStore(state=>state.setSelected),beginInteraction=usePlanStore(state=>state.beginInteraction),previewTransform=usePlanStore(state=>state.previewFurnitureTransform),commitInteraction=usePlanStore(state=>state.commitInteraction),update=usePlanStore(state=>state.updateFurniture),group=useRef<Group>(null)
-  const kind = getDefinition(item.definitionId)?.kind, w = item.width, d = item.depth, h = item.height
-  const doors = Math.max(1, Number(item.customProperties?.doors ?? (kind === 'wardrobe' ? 4 : 2)))
-  const config=plannedConfigFromItem(item),materialProfile=furnitureMaterialProfile(item),profile={roughness:materialProfile.roughness,metalness:materialProfile.metalness,clearcoat:materialProfile.clearcoat,clearcoatRoughness:materialProfile.clearcoatRoughness}
-  const content = (() => {
-    if(item.customProperties?.planned===true)return <PlannedFurnitureGeometry config={config} onToggleDoors={()=>update(item.id,{customProperties:{...item.customProperties,doorOpen:Number(item.customProperties?.doorOpen??0)>0?0:95}})} onToggleDrawers={()=>update(item.id,{customProperties:{...item.customProperties,drawerOpen:Number(item.customProperties?.drawerOpen??0)>0?0:.65}})}/>
-    if (kind === 'sofa') return <><BoxPart position={[0,h*.22,0]} scale={[w,h*.35,d*.82]} color={item.color}/><BoxPart position={[0,h*.6,d*.34]} scale={[w,h*.62,d*.14]} color={item.secondaryColor}/><BoxPart position={[-w*.45,h*.42,0]} scale={[w*.1,h*.55,d]} color={item.secondaryColor}/><BoxPart position={[w*.45,h*.42,0]} scale={[w*.1,h*.55,d]} color={item.secondaryColor}/></>
-    if (kind === 'bed') return <><BoxPart position={[0,h*.22,0]} scale={[w,h*.28,d]} color={item.secondaryColor}/><BoxPart position={[0,h*.48,0]} scale={[w*.96,h*.25,d*.94]} color={item.color}/><BoxPart position={[0,h*.65,-d*.46]} scale={[w,h*.75,d*.08]} color={item.secondaryColor}/><BoxPart position={[-w*.23,h*.66,-d*.28]} scale={[w*.4,h*.12,d*.22]} color="#f4f0e8"/><BoxPart position={[w*.23,h*.66,-d*.28]} scale={[w*.4,h*.12,d*.22]} color="#f4f0e8"/></>
-    if (kind === 'table') return <><BoxPart position={[0,h,0]} scale={[w,.08,d]} color={item.color}/>{[[-.42,-.4],[.42,-.4],[-.42,.4],[.42,.4]].map(([x,z],i)=><BoxPart key={i} position={[w*x,h*.48,d*z]} scale={[.07,h*.9,.07]} color={item.secondaryColor}/>)}</>
-    if (kind === 'chair') return <><BoxPart position={[0,h*.48,0]} scale={[w,.1,d]} color={item.color}/><BoxPart position={[0,h*.76,-d*.43]} scale={[w,h*.52,.1]} color={item.secondaryColor}/><BoxPart position={[-w*.38,h*.22,-d*.36]} scale={[.05,h*.45,.05]} color="#57483b"/><BoxPart position={[w*.38,h*.22,-d*.36]} scale={[.05,h*.45,.05]} color="#57483b"/><BoxPart position={[-w*.38,h*.22,d*.36]} scale={[.05,h*.45,.05]} color="#57483b"/><BoxPart position={[w*.38,h*.22,d*.36]} scale={[.05,h*.45,.05]} color="#57483b"/></>
-    if (kind === 'plant') return <><mesh castShadow position={[0,h*.18,0]}><cylinderGeometry args={[w*.24,w*.18,h*.36,16]}/><meshStandardMaterial color="#9b6847"/></mesh>{[0,1,2,3,4,5].map(i=><mesh key={i} castShadow position={[Math.cos(i)*w*.16,h*(.5+(i%2)*.12),Math.sin(i)*d*.16]} rotation={[0,i,.5]}><sphereGeometry args={[w*.2,12,8]}/><meshStandardMaterial color={item.color}/></mesh>)}</>
-    if (kind === 'light') return <><mesh position={[0,h*.75,0]} castShadow><cylinderGeometry args={[.025,.025,h*.5,10]}/><meshStandardMaterial color={item.color}/></mesh><mesh position={[0,h,0]} castShadow><coneGeometry args={[w*.45,h*.35,20,1,true]}/><meshStandardMaterial color="#e7d49c" emissive="#6f5b22" emissiveIntensity={.2}/></mesh></>
-    if (kind === 'rug') return <BoxPart position={[0,.015,0]} scale={[w,.03,d]} color={item.color}/>
-    if (kind === 'sanitary') return <><BoxPart position={[0,h*.45,-d*.3]} scale={[w,h*.5,d*.32]} color={item.color}/><mesh position={[0,h*.35,d*.1]} castShadow><cylinderGeometry args={[w*.45,w*.34,h*.38,20]}/><meshStandardMaterial color={item.color}/></mesh></>
-    if (kind === 'tv') return <><BoxPart position={[0,h*.58,0]} scale={[w*.98,h*.92,Math.max(.035,d*.55)]} color="#1f2524"/><BoxPart position={[0,h*.58,d*.3]} scale={[w*.91,h*.82,.018]} color="#55777b"/><BoxPart position={[0,h*.08,0]} scale={[w*.06,h*.18,d*.45]} color="#343b39"/><BoxPart position={[0,.015,d*.02]} scale={[w*.38,.03,d*.72]} color="#343b39"/></>
-    if (kind === 'storage' || kind === 'cabinet' || kind === 'wardrobe') return <>
-      <BoxPart position={[0,h/2,0]} scale={[w,h,d]} color={item.color}/>
-      {Array.from({length:doors},(_,i)=>{const doorWidth=w/doors,x=-w/2+doorWidth*(i+.5);return <group key={i}><BoxPart position={[x,h*.56,d*.505]} scale={[doorWidth*.96,h*.82,.025]} color={i%2?item.secondaryColor:item.color}/><mesh position={[x+(i < doors/2 ? .06 : -.06),h*.55,d*.54]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[.012,.012,h*.18,8]}/><meshStandardMaterial color="#303735" metalness={.7}/></mesh></group>})}
-      <BoxPart position={[0,h*.13,d*.52]} scale={[w*.94,h*.2,.035]} color={item.secondaryColor}/>
-      {[-.42,.42].map((x)=><BoxPart key={x} position={[x*w,.04,0]} scale={[.06,.08,d*.78]} color="#4b4239"/>)}
+function PolygonFloor({ points }: { points: Point[] }) {
+  const shape = useMemo(() => {
+    const value = new Shape();
+    points.forEach((point, index) =>
+      index ? value.lineTo(point.x, -point.y) : value.moveTo(point.x, -point.y),
+    );
+    value.closePath();
+    return value;
+  }, [points]);
+  return (
+    <mesh
+      receiveShadow
+      position={[0, -0.02, 0]}
+      rotation={[-Math.PI / 2, 0, 0]}
+    >
+      <shapeGeometry args={[shape]} />
+      <meshStandardMaterial color="#dce8e5" roughness={0.88} />
+    </mesh>
+  );
+}
+function RoomFloor({
+  room,
+}: {
+  room: ReturnType<typeof activeProject>["rooms"][number];
+}) {
+  const selected = usePlanStore(
+      (state) =>
+        state.selected?.type === "room" && state.selected.id === room.id,
+    ),
+    setSelected = usePlanStore((state) => state.setSelected),
+    [hovered, setHovered] = useState(false);
+  const texture = useMemo(() => {
+    if (!room.floorFinish) return null;
+    const floor = room.floorFinish,
+      canvas = document.createElement("canvas"),
+      context = canvas.getContext("2d");
+    canvas.width = canvas.height = 128;
+    if (!context) return null;
+    context.fillStyle = floor.color;
+    context.fillRect(0, 0, 128, 128);
+    context.strokeStyle = floor.groutColor;
+    context.lineWidth = Math.max(
+      1,
+      (floor.groutWidth / Math.max(0.01, floor.tileWidth)) * 128,
+    );
+    context.strokeRect(0, 0, 128, 128);
+    context.beginPath();
+    if (floor.pattern === "brick" || floor.pattern === "alternating") {
+      context.moveTo(64, 0);
+      context.lineTo(64, 3);
+      context.moveTo(64, 125);
+      context.lineTo(64, 128);
+      if (floor.pattern === "alternating") {
+        context.moveTo(0, 64);
+        context.lineTo(128, 64);
+      }
+    }
+    if (floor.pattern === "herringbone") {
+      for (let offset = -128; offset < 256; offset += 32) {
+        context.moveTo(offset, 128);
+        context.lineTo(offset + 128, 0);
+        context.moveTo(offset, 0);
+        context.lineTo(offset + 128, 128);
+      }
+    }
+    if (floor.pattern === "chevron") {
+      for (let y = 0; y <= 128; y += 32) {
+        context.moveTo(0, y + 16);
+        context.lineTo(64, y - 16);
+        context.lineTo(128, y + 16);
+      }
+    }
+    context.stroke();
+    const value = new CanvasTexture(canvas);
+    value.colorSpace = SRGBColorSpace;
+    value.wrapS = value.wrapT = RepeatWrapping;
+    value.anisotropy = 4;
+    value.repeat.set(
+      room.width / Math.max(0.01, floor.tileWidth),
+      room.length / Math.max(0.01, floor.tileLength),
+    );
+    value.rotation =
+      ((floor.rotation + (floor.pattern === "diagonal" ? 45 : 0)) * Math.PI) /
+      180;
+    value.center.set(0.5, 0.5);
+    return value;
+  }, [room.floorFinish, room.width, room.length]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  const polished = /polido/i.test(room.floorFinish?.finish ?? "");
+  return (
+    <mesh
+      receiveShadow
+      position={[room.x + room.width / 2, 0.001, room.y + room.length / 2]}
+      rotation={[-Math.PI / 2, 0, 0]}
+      onClick={(event) => {
+        event.stopPropagation();
+        setSelected({ type: "room", id: room.id });
+      }}
+      onPointerOver={(event) => {
+        event.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
+    >
+      <planeGeometry args={[room.width, room.length]} />
+      <meshPhysicalMaterial
+        map={texture}
+        color={room.floorFinish ? "#ffffff" : room.color}
+        roughness={room.floorFinish?.roughness ?? 0.88}
+        clearcoat={polished ? 0.5 : 0.05}
+        clearcoatRoughness={polished ? 0.12 : 0.5}
+        emissive={selected ? "#168b67" : hovered ? "#315248" : "#000000"}
+        emissiveIntensity={selected ? 0.16 : hovered ? 0.06 : 0}
+      />
+      {selected && <Edges color="#1ac58b" lineWidth={2} />}
+    </mesh>
+  );
+}
+function FurnitureModel({
+  item,
+  transformMode = "translate",
+  active = true,
+  directDrag = false,
+  onDraggingChange = () => undefined,
+}: {
+  item: FurnitureInstance;
+  transformMode?: "translate" | "rotate" | "scale";
+  active?: boolean;
+  directDrag?: boolean;
+  onDraggingChange?: (dragging: boolean) => void;
+}) {
+  const selected = usePlanStore(
+      (state) =>
+        state.selected?.type === "furniture" && state.selected.id === item.id,
+    ),
+    translationSnap = usePlanStore((state) => state.transformSnap),
+    rotationSnap = usePlanStore((state) => state.rotationSnap),
+    setSelected = usePlanStore((state) => state.setSelected),
+    beginInteraction = usePlanStore((state) => state.beginInteraction),
+    previewTransform = usePlanStore((state) => state.previewFurnitureTransform),
+    commitInteraction = usePlanStore((state) => state.commitInteraction),
+    update = usePlanStore((state) => state.updateFurniture),
+    group = useRef<Group>(null);
+  const definition = getDefinition(item.definitionId),
+    kind = definition?.kind,
+    w = item.width,
+    d = item.depth,
+    h = item.height;
+  const doors = Math.max(
+    1,
+    Number(item.customProperties?.doors ?? (kind === "wardrobe" ? 4 : 2)),
+  );
+  const config = plannedConfigFromItem(item),
+    materialProfile = furnitureMaterialProfile(item),
+    profile = {
+      roughness: materialProfile.roughness,
+      metalness: materialProfile.metalness,
+      clearcoat: materialProfile.clearcoat,
+      clearcoatRoughness: materialProfile.clearcoatRoughness,
+    };
+  const dragHandlers = useFurnitureDrag3D({
+    item,
+    objectRef: group,
+    enabled: directDrag,
+    onDraggingChange,
+  });
+  const proceduralContent = (() => {
+    if (item.customProperties?.planned === true)
+      return (
+        <PlannedFurnitureGeometry
+          config={config}
+          onToggleDoors={() =>
+            update(item.id, {
+              customProperties: {
+                ...item.customProperties,
+                doorOpen:
+                  Number(item.customProperties?.doorOpen ?? 0) > 0 ? 0 : 95,
+              },
+            })
+          }
+          onToggleDrawers={() =>
+            update(item.id, {
+              customProperties: {
+                ...item.customProperties,
+                drawerOpen:
+                  Number(item.customProperties?.drawerOpen ?? 0) > 0 ? 0 : 0.65,
+              },
+            })
+          }
+        />
+      );
+    if (
+      definition &&
+      [
+        "sofa",
+        "bed",
+        "wardrobe",
+        "cabinet",
+        "storage",
+        "table",
+        "desk",
+        "chair",
+        "plant",
+        "decor",
+        "refrigerator",
+        "stove",
+        "sink",
+        "rug",
+        "light",
+      ].includes(definition.kind)
+    )
+      return <FurnitureProcedural3D item={item} definition={definition} />;
+    if (kind === "sofa") {
+      const seats = Math.max(1, Math.round(w / 0.75)),
+        seatWidth = (w * 0.78) / seats;
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.2, 0]}
+            scale={[w * 0.88, h * 0.28, d * 0.8]}
+            color={item.color}
+          />
+          {Array.from({ length: seats }, (_, i) => {
+            const x = -w * 0.39 + seatWidth * (i + 0.5);
+            return (
+              <group key={i}>
+                <BoxPart
+                  position={[x, h * 0.39, -d * 0.06]}
+                  scale={[seatWidth * 0.92, h * 0.18, d * 0.62]}
+                  color={item.color}
+                />
+                <BoxPart
+                  position={[x, h * 0.66, d * 0.29]}
+                  scale={[seatWidth * 0.9, h * 0.42, d * 0.16]}
+                  color={item.secondaryColor}
+                />
+              </group>
+            );
+          })}
+          <BoxPart
+            position={[-w * 0.455, h * 0.43, 0]}
+            scale={[w * 0.09, h * 0.5, d * 0.9]}
+            color={item.secondaryColor}
+          />
+          <BoxPart
+            position={[w * 0.455, h * 0.43, 0]}
+            scale={[w * 0.09, h * 0.5, d * 0.9]}
+            color={item.secondaryColor}
+          />
+          {[-0.38, 0.38].flatMap((x) =>
+            [-0.3, 0.3].map((z) => (
+              <BoxPart
+                key={`${x}-${z}`}
+                position={[x * w, h * 0.035, z * d]}
+                scale={[0.055, 0.07, 0.055]}
+                color="#4c4037"
+              />
+            )),
+          )}
+        </>
+      );
+    }
+    if (kind === "bed")
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.2, 0]}
+            scale={[w, h * 0.25, d]}
+            color={item.secondaryColor}
+          />
+          <BoxPart
+            position={[0, h * 0.43, 0]}
+            scale={[w * 0.96, h * 0.22, d * 0.94]}
+            color="#f1eee7"
+          />
+          <BoxPart
+            position={[0, h * 0.58, d * 0.12]}
+            scale={[w * 0.94, h * 0.08, d * 0.68]}
+            color={item.color}
+          />
+          <BoxPart
+            position={[0, h * 0.68, -d * 0.46]}
+            scale={[w, h * 0.72, d * 0.08]}
+            color={item.secondaryColor}
+          />
+          <BoxPart
+            position={[-w * 0.23, h * 0.65, -d * 0.28]}
+            scale={[w * 0.4, h * 0.13, d * 0.22]}
+            color="#faf8f2"
+          />
+          <BoxPart
+            position={[w * 0.23, h * 0.65, -d * 0.28]}
+            scale={[w * 0.4, h * 0.13, d * 0.22]}
+            color="#faf8f2"
+          />
+          {[-0.44, 0.44].flatMap((x) =>
+            [-0.42, 0.42].map((z) => (
+              <BoxPart
+                key={`${x}-${z}`}
+                position={[x * w, 0.04, z * d]}
+                scale={[0.055, 0.08, 0.055]}
+                color="#55473d"
+              />
+            )),
+          )}
+        </>
+      );
+    if (kind === "table")
+      return (
+        <>
+          <BoxPart
+            position={[0, h, 0]}
+            scale={[w, 0.08, d]}
+            color={item.color}
+          />
+          {[
+            [-0.42, -0.4],
+            [0.42, -0.4],
+            [-0.42, 0.4],
+            [0.42, 0.4],
+          ].map(([x, z], i) => (
+            <BoxPart
+              key={i}
+              position={[w * x, h * 0.48, d * z]}
+              scale={[0.07, h * 0.9, 0.07]}
+              color={item.secondaryColor}
+            />
+          ))}
+        </>
+      );
+    if (kind === "chair")
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.48, 0]}
+            scale={[w, 0.1, d]}
+            color={item.color}
+          />
+          <BoxPart
+            position={[0, h * 0.76, -d * 0.43]}
+            scale={[w, h * 0.52, 0.1]}
+            color={item.secondaryColor}
+          />
+          <BoxPart
+            position={[-w * 0.38, h * 0.22, -d * 0.36]}
+            scale={[0.05, h * 0.45, 0.05]}
+            color="#57483b"
+          />
+          <BoxPart
+            position={[w * 0.38, h * 0.22, -d * 0.36]}
+            scale={[0.05, h * 0.45, 0.05]}
+            color="#57483b"
+          />
+          <BoxPart
+            position={[-w * 0.38, h * 0.22, d * 0.36]}
+            scale={[0.05, h * 0.45, 0.05]}
+            color="#57483b"
+          />
+          <BoxPart
+            position={[w * 0.38, h * 0.22, d * 0.36]}
+            scale={[0.05, h * 0.45, 0.05]}
+            color="#57483b"
+          />
+        </>
+      );
+    if (kind === "plant")
+      return (
+        <>
+          <mesh castShadow position={[0, h * 0.18, 0]}>
+            <cylinderGeometry args={[w * 0.24, w * 0.18, h * 0.36, 16]} />
+            <meshStandardMaterial color="#9b6847" />
+          </mesh>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <mesh
+              key={i}
+              castShadow
+              position={[
+                Math.cos(i) * w * 0.16,
+                h * (0.5 + (i % 2) * 0.12),
+                Math.sin(i) * d * 0.16,
+              ]}
+              rotation={[0, i, 0.5]}
+            >
+              <sphereGeometry args={[w * 0.2, 12, 8]} />
+              <meshStandardMaterial color={item.color} />
+            </mesh>
+          ))}
+        </>
+      );
+    if (kind === "light")
+      return (
+        <>
+          <mesh position={[0, h * 0.75, 0]} castShadow>
+            <cylinderGeometry args={[0.025, 0.025, h * 0.5, 10]} />
+            <meshStandardMaterial color={item.color} />
+          </mesh>
+          <mesh position={[0, h, 0]} castShadow>
+            <coneGeometry args={[w * 0.45, h * 0.35, 20, 1, true]} />
+            <meshStandardMaterial
+              color="#e7d49c"
+              emissive="#6f5b22"
+              emissiveIntensity={0.2}
+            />
+          </mesh>
+        </>
+      );
+    if (kind === "rug")
+      return (
+        <BoxPart
+          position={[0, 0.015, 0]}
+          scale={[w, 0.03, d]}
+          color={item.color}
+        />
+      );
+    if (kind === "sanitary")
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.45, -d * 0.3]}
+            scale={[w, h * 0.5, d * 0.32]}
+            color={item.color}
+          />
+          <mesh position={[0, h * 0.35, d * 0.1]} castShadow>
+            <cylinderGeometry args={[w * 0.45, w * 0.34, h * 0.38, 20]} />
+            <meshStandardMaterial color={item.color} />
+          </mesh>
+        </>
+      );
+    if (kind === "tv")
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.58, 0]}
+            scale={[w * 0.98, h * 0.92, Math.max(0.035, d * 0.55)]}
+            color="#1f2524"
+          />
+          <BoxPart
+            position={[0, h * 0.58, d * 0.3]}
+            scale={[w * 0.91, h * 0.82, 0.018]}
+            color="#55777b"
+          />
+          <BoxPart
+            position={[0, h * 0.08, 0]}
+            scale={[w * 0.06, h * 0.18, d * 0.45]}
+            color="#343b39"
+          />
+          <BoxPart
+            position={[0, 0.015, d * 0.02]}
+            scale={[w * 0.38, 0.03, d * 0.72]}
+            color="#343b39"
+          />
+        </>
+      );
+    if (kind === "storage" || kind === "cabinet" || kind === "wardrobe")
+      return (
+        <>
+          <BoxPart
+            position={[0, h / 2, 0]}
+            scale={[w, h, d]}
+            color={item.color}
+          />
+          {Array.from({ length: doors }, (_, i) => {
+            const doorWidth = w / doors,
+              x = -w / 2 + doorWidth * (i + 0.5);
+            return (
+              <group key={i}>
+                <BoxPart
+                  position={[x, h * 0.56, d * 0.505]}
+                  scale={[doorWidth * 0.96, h * 0.82, 0.025]}
+                  color={i % 2 ? item.secondaryColor : item.color}
+                />
+                <mesh
+                  position={[
+                    x + (i < doors / 2 ? 0.06 : -0.06),
+                    h * 0.55,
+                    d * 0.54,
+                  ]}
+                  rotation={[Math.PI / 2, 0, 0]}
+                >
+                  <cylinderGeometry args={[0.012, 0.012, h * 0.18, 8]} />
+                  <meshStandardMaterial color="#303735" metalness={0.7} />
+                </mesh>
+              </group>
+            );
+          })}
+          <BoxPart
+            position={[0, h * 0.13, d * 0.52]}
+            scale={[w * 0.94, h * 0.2, 0.035]}
+            color={item.secondaryColor}
+          />
+          {[-0.42, 0.42].map((x) => (
+            <BoxPart
+              key={x}
+              position={[x * w, 0.04, 0]}
+              scale={[0.06, 0.08, d * 0.78]}
+              color="#4b4239"
+            />
+          ))}
+        </>
+      );
+    if (kind === "refrigerator")
+      return (
+        <>
+          <BoxPart
+            position={[0, h / 2, 0]}
+            scale={[w, h, d]}
+            color={item.color}
+          />
+          <BoxPart
+            position={[-w * 0.25, h * 0.66, d * 0.505]}
+            scale={[w * 0.49, h * 0.64, 0.025]}
+            color={item.color}
+          />
+          <BoxPart
+            position={[w * 0.25, h * 0.66, d * 0.505]}
+            scale={[w * 0.49, h * 0.64, 0.025]}
+            color={item.secondaryColor}
+          />
+          <BoxPart
+            position={[0, h * 0.18, d * 0.505]}
+            scale={[w * 0.98, h * 0.27, 0.025]}
+            color={item.color}
+          />
+          {[-0.09, 0.09].map((x) => (
+            <BoxPart
+              key={x}
+              position={[x, h * 0.68, d * 0.55]}
+              scale={[0.025, h * 0.34, 0.025]}
+              color="#626b69"
+            />
+          ))}
+        </>
+      );
+    if (kind === "stove")
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.45, 0]}
+            scale={[w, h * 0.9, d]}
+            color={item.color}
+          />
+          <BoxPart
+            position={[0, h * 0.92, 0]}
+            scale={[w, 0.05, d]}
+            color="#252c2a"
+          />
+          {[-0.25, 0.25].flatMap((x) =>
+            [-0.25, 0.25].map((z) => (
+              <mesh key={`${x}-${z}`} position={[x * w, h * 0.96, z * d]}>
+                <cylinderGeometry
+                  args={[
+                    Math.min(w, d) * 0.13,
+                    Math.min(w, d) * 0.13,
+                    0.025,
+                    18,
+                  ]}
+                />
+                <meshStandardMaterial color="#151a19" metalness={0.5} />
+              </mesh>
+            )),
+          )}
+          <BoxPart
+            position={[0, h * 0.43, d * 0.505]}
+            scale={[w * 0.74, h * 0.48, 0.03]}
+            color="#374847"
+          />
+        </>
+      );
+    if (kind === "sink")
+      return (
+        <>
+          <BoxPart
+            position={[0, h * 0.42, 0]}
+            scale={[w, h * 0.84, d]}
+            color={item.color}
+          />
+          <BoxPart
+            position={[0, h * 0.88, 0]}
+            scale={[w, 0.08, d]}
+            color={item.secondaryColor}
+          />
+          <mesh position={[0, h * 0.89, 0]}>
+            <boxGeometry args={[w * 0.58, 0.08, d * 0.55]} />
+            <meshStandardMaterial color="#819392" />
+          </mesh>
+          <mesh position={[0, h * 1.05, -d * 0.25]}>
+            <torusGeometry
+              args={[Math.min(w, d) * 0.13, 0.018, 8, 18, Math.PI]}
+            />
+            <meshStandardMaterial color="#596462" metalness={0.8} />
+          </mesh>
+        </>
+      );
+    if (kind === "washer" || kind === "appliance" || kind === "electronics")
+      return (
+        <>
+          <BoxPart
+            position={[0, h / 2, 0]}
+            scale={[w, h, d]}
+            color={item.color}
+          />
+          <mesh
+            position={[0, h * 0.48, d * 0.51]}
+            rotation={[Math.PI / 2, 0, 0]}
+          >
+            <cylinderGeometry
+              args={[Math.min(w, h) * 0.28, Math.min(w, h) * 0.28, 0.035, 24]}
+            />
+            <meshStandardMaterial color="#60787a" metalness={0.25} />
+          </mesh>
+          <mesh
+            position={[0, h * 0.48, d * 0.54]}
+            rotation={[Math.PI / 2, 0, 0]}
+          >
+            <cylinderGeometry
+              args={[Math.min(w, h) * 0.19, Math.min(w, h) * 0.19, 0.04, 24]}
+            />
+            <meshPhysicalMaterial color="#a9cacc" transparent opacity={0.55} />
+          </mesh>
+          <BoxPart
+            position={[-w * 0.2, h * 0.82, d * 0.53]}
+            scale={[w * 0.32, 0.035, 0.025]}
+            color="#35413e"
+          />
+        </>
+      );
+    if (kind === "shelf")
+      return (
+        <>
+          {[-0.47, 0.47].map((x) => (
+            <BoxPart
+              key={x}
+              position={[x * w, h / 2, 0]}
+              scale={[w * 0.06, h, d]}
+              color={item.color}
+            />
+          ))}
+          {[0.05, 0.36, 0.68, 0.97].map((y) => (
+            <BoxPart
+              key={y}
+              position={[0, y * h, 0]}
+              scale={[w, 0.055, d]}
+              color={item.color}
+            />
+          ))}
+          <BoxPart
+            position={[-w * 0.25, h * 0.19, 0]}
+            scale={[w * 0.22, h * 0.25, d * 0.75]}
+            color={item.secondaryColor}
+          />
+          <BoxPart
+            position={[w * 0.24, h * 0.52, 0]}
+            scale={[w * 0.3, h * 0.18, d * 0.78]}
+            color={item.secondaryColor}
+          />
+        </>
+      );
+    if (kind === "mirror")
+      return (
+        <>
+          <BoxPart
+            position={[0, h / 2, 0]}
+            scale={[w, h, 0.035]}
+            color="#34403d"
+          />
+          <BoxPart
+            position={[0, h / 2, d * 0.15]}
+            scale={[w * 0.91, h * 0.92, 0.018]}
+            color="#9fc5c8"
+          />
+        </>
+      );
+    if (kind === "curtain")
+      return (
+        <>
+          {[-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42].map((x) => (
+            <mesh key={x} position={[x * w, h / 2, 0]}>
+              <cylinderGeometry args={[w * 0.075, w * 0.075, h, 10]} />
+              <meshStandardMaterial color={item.color} roughness={0.9} />
+            </mesh>
+          ))}
+          <BoxPart
+            position={[0, h + 0.03, 0]}
+            scale={[w, 0.035, 0.035]}
+            color="#555f5c"
+          />
+        </>
+      );
+    return (
+      <>
+        <BoxPart
+          position={[0, h / 2, 0]}
+          scale={[w, h, d]}
+          color={item.color}
+        />
+        <BoxPart
+          position={[0, h * 0.72, d * 0.505]}
+          scale={[w * 0.75, 0.025, 0.02]}
+          color={item.secondaryColor}
+        />
+      </>
+    );
+  })();
+  const modelUrl = definition?.model3D;
+  const hasExternalModel =
+    item.customProperties?.planned !== true &&
+    typeof modelUrl === "string" &&
+    modelUrl.trim().length > 0 &&
+    !modelUrl.startsWith("procedural:") &&
+    (definition?.modelFormat === "gltf" || definition?.modelFormat === "glb");
+
+  const content =
+    hasExternalModel && modelUrl ? (
+      <Suspense fallback={proceduralContent}>
+        <FurnitureGLTF item={item} url={modelUrl} />
+      </Suspense>
+    ) : (
+      proceduralContent
+    );
+  const position = projectToScene(item.x, item.y, item.elevation),
+    visual = (
+      <group
+        ref={group}
+        position={[position.x, position.y, position.z]}
+        rotation={[0, projectRotationToScene(item.rotation), 0]}
+        scale={[item.flipX ? -1 : 1, 1, item.flipY ? -1 : 1]}
+        {...dragHandlers}
+        onClick={(event) => {
+          event.stopPropagation();
+          setSelected({ type: "furniture", id: item.id });
+        }}
+      >
+        <FurnitureMaterialContext.Provider value={profile}>
+          {content}
+        </FurnitureMaterialContext.Provider>
+        {selected && (
+          <mesh position={[0, h / 2, 0]}>
+            <boxGeometry args={[w + 0.08, h + 0.08, d + 0.08]} />
+            <meshBasicMaterial color="#24c98a" transparent opacity={0.08} />
+            <Edges color="#19a875" lineWidth={2} />
+          </mesh>
+        )}
+      </group>
+    );
+  if (!selected || !active) return visual;
+  return (
+    <TransformControls
+      mode={transformMode}
+      translationSnap={translationSnap || undefined}
+      rotationSnap={rotationSnap ? (rotationSnap * Math.PI) / 180 : undefined}
+      showX={transformMode !== "rotate"}
+      showY
+      showZ={transformMode !== "rotate"}
+      onMouseDown={beginInteraction}
+      onObjectChange={() => {
+        const object = group.current;
+        if (!object) return;
+        if (transformMode === "scale") {
+          const sx = Math.abs(object.scale.x),
+            sy = Math.abs(object.scale.y),
+            sz = Math.abs(object.scale.z);
+          object.scale.set(item.flipX ? -1 : 1, 1, item.flipY ? -1 : 1);
+          previewTransform(item.id, {
+            width: Math.max(0.1, item.width * sx),
+            height: Math.max(0.02, item.height * sy),
+            depth: Math.max(0.1, item.depth * sz),
+          });
+          return;
+        }
+        const point = sceneToProject(object.position);
+        previewTransform(item.id, {
+          ...point,
+          rotation: sceneRotationToProject(object.rotation.y),
+        });
+      }}
+      onMouseUp={commitInteraction}
+    >
+      {visual}
+    </TransformControls>
+  );
+}
+
+// Procedural surface maps; no network or paid assets required.
+function useWallSurfaceTexture(
+  surface: WallSurfaceMaterial,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  mirrored: boolean,
+) {
+  const texture = useMemo(() => {
+    const material = surface.material
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    const tile = /porcelanato|ceramica|azulejo/.test(material);
+    const slat = /ripad/.test(material);
+    const cement = /cimento|concreto/.test(material);
+    const brick = /tijolo/.test(material);
+    const marble = /marmore/.test(material);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#f5f5f5";
+    ctx.fillRect(0, 0, 256, 256);
+    let seed = 123456;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const pixels = ctx.getImageData(0, 0, 256, 256);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const n = Math.round(random() * (cement ? 30 : 7));
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = 250 - n;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    const tileWidth = Math.max(
+      0.05,
+      surface.tileWidth ?? (brick ? 0.24 : slat ? 0.09 : tile ? 0.6 : 1),
+    );
+    const tileHeight = Math.max(
+      0.05,
+      surface.tileHeight ?? (brick ? 0.08 : tile ? 0.6 : 1),
+    );
+    if (tile || brick) {
+      // The map is multiplied by the wall color; grout is therefore tinted too.
+      const grout = new Color(surface.groutColor || "#d8d2c8");
+      ctx.fillStyle = grout.getStyle();
+      const gx = Math.min(
+        30,
+        Math.max(0, (surface.groutWidth / tileWidth) * 256),
+      );
+      const gy = Math.min(
+        30,
+        Math.max(0, (surface.groutWidth / tileHeight) * 256),
+      );
+      ctx.fillRect(0, 0, gx, 256);
+      ctx.fillRect(0, 0, 256, gy);
+    }
+    if (slat) {
+      ctx.fillStyle = "#676767";
+      ctx.fillRect(0, 0, 36, 256);
+    }
+    if (marble) {
+      ctx.strokeStyle = "#b7b7b7";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 80 - 40, 0);
+        ctx.bezierCurveTo(i * 80 + 60, 80, i * 80 - 60, 160, i * 80 + 20, 256);
+        ctx.stroke();
+      }
+    }
+    const value = new CanvasTexture(canvas);
+    value.colorSpace = SRGBColorSpace;
+    value.wrapS = value.wrapT = RepeatWrapping;
+    value.anisotropy = 4;
+    const scale = Math.max(0.1, surface.scale || 1);
+    const sx = (scale * (surface.transform?.repeatX ?? 1)) / tileWidth;
+    const sy = (scale * (surface.transform?.repeatY ?? 1)) / tileHeight;
+    // Transform world-aligned coordinates in texture space, including rotation.
+    const angle =
+      (((surface.rotation || 0) + (surface.transform?.rotation ?? 0)) *
+        Math.PI) /
+      180;
+    const flipX = (mirrored ? -1 : 1) * (surface.transform?.flipX ? -1 : 1);
+    const flipY = surface.transform?.flipY ? -1 : 1;
+    const c = Math.cos(angle),
+      sn = Math.sin(angle);
+    const left = x - width / 2,
+      bottom = y - height / 2;
+    const originX = mirrored ? left + width : left;
+    value.matrixAutoUpdate = false;
+    value.matrix.set(
+      c * sx * width * flipX,
+      sn * sy * height * flipY,
+      c * sx * originX * (surface.transform?.flipX ? -1 : 1) +
+        sn * sy * bottom * flipY,
+      -sn * sx * width * flipX,
+      c * sy * height * flipY,
+      -sn * sx * originX * (surface.transform?.flipX ? -1 : 1) +
+        c * sy * bottom * flipY,
+      0,
+      0,
+      1,
+    );
+    return value;
+  }, [
+    surface.material,
+    surface.tileWidth,
+    surface.tileHeight,
+    surface.groutColor,
+    surface.groutWidth,
+    surface.scale,
+    surface.rotation,
+    surface.transform,
+    width,
+    height,
+    x,
+    y,
+    mirrored,
+  ]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture;
+}
+
+function WallSegmentMaterials({
+  wall,
+  selected,
+  previewFace,
+  preview,
+  cutTop = false,
+  segment,
+}: {
+  wall: Wall;
+  selected: boolean;
+  previewFace?: "front" | "back" | null;
+  preview?: WallSurfaceMaterial | null;
+  cutTop?: boolean;
+  segment: { x: number; y: number; w: number; h: number };
+}) {
+  const base = wallMaterialProfile(wall),
+    fallback: WallSurfaceMaterial = {
+      color: wall.color,
+      material: wall.material,
+      finish: "Fosco",
+      roughness: base.roughness,
+      scale: 1,
+      rotation: 0,
+      groutColor: "#d8d2c8",
+      groutWidth: 0.002,
+    },
+    front =
+      previewFace === "front" && preview
+        ? preview
+        : (wall.faceMaterials?.front ?? fallback),
+    back =
+      previewFace === "back" && preview
+        ? preview
+        : (wall.faceMaterials?.back ?? fallback);
+  const frontMap = useWallSurfaceTexture(
+    front,
+    segment.w,
+    segment.h,
+    segment.x,
+    segment.y,
+    false,
+  );
+  const backMap = useWallSurfaceTexture(
+    back,
+    segment.w,
+    segment.h,
+    segment.x,
+    segment.y,
+    true,
+  );
+  const cap = wall.topCap ?? DEFAULT_WALL_TOP_CAP;
+  const useCap = cutTop && cap.enabled;
+  return (
+    <>
+      {[0, 1, 2, 3].map((index) => (
+        <meshPhysicalMaterial
+          key={index}
+          attach={`material-${index}`}
+          color={index === 2 && useCap ? cap.color : base.color}
+          roughness={
+            index === 2 && useCap ? (cap.roughness ?? 0.88) : base.roughness
+          }
+          metalness={index === 2 && useCap ? 0 : base.metalness}
+          clearcoat={index === 2 && useCap ? 0 : base.clearcoat}
+          clearcoatRoughness={base.clearcoatRoughness}
+        />
+      ))}
+      <meshPhysicalMaterial
+        attach="material-4"
+        color={front.color}
+        map={frontMap}
+        roughness={front.pbr?.roughness ?? front.roughness}
+        metalness={front.pbr?.metalness ?? 0}
+        clearcoat={
+          front.pbr?.clearcoat ?? Math.max(0, (1 - front.roughness) * 0.35)
+        }
+        clearcoatRoughness={front.pbr?.clearcoatRoughness ?? 0.6}
+        emissive={selected || previewFace === "front" ? "#15956d" : "#000000"}
+        emissiveIntensity={previewFace === "front" ? 0.2 : selected ? 0.12 : 0}
+      />
+      <meshPhysicalMaterial
+        attach="material-5"
+        color={back.color}
+        map={backMap}
+        roughness={back.pbr?.roughness ?? back.roughness}
+        metalness={back.pbr?.metalness ?? 0}
+        clearcoat={
+          back.pbr?.clearcoat ?? Math.max(0, (1 - back.roughness) * 0.35)
+        }
+        clearcoatRoughness={back.pbr?.clearcoatRoughness ?? 0.6}
+        emissive={selected || previewFace === "back" ? "#15956d" : "#000000"}
+        emissiveIntensity={previewFace === "back" ? 0.2 : selected ? 0.12 : 0}
+      />
     </>
-    if (kind === 'refrigerator') return <>
-      <BoxPart position={[0,h/2,0]} scale={[w,h,d]} color={item.color}/>
-      <BoxPart position={[-w*.25,h*.66,d*.505]} scale={[w*.49,h*.64,.025]} color={item.color}/>
-      <BoxPart position={[w*.25,h*.66,d*.505]} scale={[w*.49,h*.64,.025]} color={item.secondaryColor}/>
-      <BoxPart position={[0,h*.18,d*.505]} scale={[w*.98,h*.27,.025]} color={item.color}/>
-      {[-.09,.09].map((x)=><BoxPart key={x} position={[x,h*.68,d*.55]} scale={[.025,h*.34,.025]} color="#626b69"/>)}
+  );
+}
+
+// Join compatible wall endpoints in plan, without adding overlapping meshes.
+const fullWallHeight = (wall: Wall) => wall.height;
+type WallMiters = { start: number; end: number };
+
+function wallEndpointMiters(
+  wall: Wall,
+  walls: Wall[],
+  openings: WallOpening[],
+  heightOf: (wall: Wall) => number,
+): WallMiters {
+  const result = { start: 0, end: 0 };
+  const tolerance = 0.001;
+  const close = (a: Point, b: Point) =>
+    Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+  const length = Math.hypot(
+    wall.end.x - wall.start.x,
+    wall.end.y - wall.start.y,
+  );
+  if (length < tolerance || !(wall.thickness > 0)) return result;
+  for (const endpoint of ["start", "end"] as const) {
+    const point = wall[endpoint];
+    const other = wall[endpoint === "start" ? "end" : "start"];
+    const neighbors = walls.filter(
+      (candidate) =>
+        candidate.id !== wall.id &&
+        (close(candidate.start, point) || close(candidate.end, point)),
+    );
+    // Leave T/X junctions and incompatible wall heights unchanged.
+    if (neighbors.length !== 1) continue;
+    const neighbor = neighbors[0];
+    if (
+      Math.abs(neighbor.thickness - wall.thickness) > 0.00001 ||
+      Math.abs(heightOf(neighbor) - heightOf(wall)) > tolerance
+    )
+      continue;
+    const neighborStart = close(neighbor.start, point);
+    const next = neighborStart ? neighbor.end : neighbor.start;
+    const origin = neighborStart ? neighbor.start : neighbor.end;
+    const nl = Math.hypot(next.x - origin.x, next.y - origin.y);
+    if (nl < tolerance) continue;
+    const ax = (other.x - point.x) / length,
+      az = (other.y - point.y) / length;
+    const bx = (next.x - origin.x) / nl,
+      bz = (next.y - origin.y) / nl;
+    const cross = ax * bz - az * bx;
+    if (Math.abs(cross) < 0.2) continue;
+    const slope = (1 + ax * bx + az * bz) / cross;
+    if (Math.abs(slope) > 2) continue;
+    const reach = Math.abs(slope) * (wall.thickness / 2 + 0.05) + tolerance;
+    if (Math.min(length, nl) < reach * 4) continue;
+    const nearOpening = (candidate: Wall, atStart: boolean, len: number) =>
+      openings.some(
+        (opening) =>
+          opening.wallId === candidate.id &&
+          (atStart ? opening.offset : 1 - opening.offset) * len -
+            opening.width / 2 <=
+            reach,
+      );
+    if (
+      nearOpening(wall, endpoint === "start", length) ||
+      nearOpening(neighbor, neighborStart, nl)
+    )
+      continue;
+    result[endpoint] = slope;
+  }
+  return result;
+}
+
+function JoinedWallBox({
+  width,
+  height,
+  depth,
+  startSlope,
+  endSlope,
+  zOffset = 0,
+}: {
+  width: number;
+  height: number;
+  depth: number;
+  startSlope: number;
+  endSlope: number;
+  zOffset?: number;
+}) {
+  const geometry = useMemo(() => {
+    const box = new BoxGeometry(width, height, depth);
+    const positions = box.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i);
+      const z = positions.getZ(i) + zOffset;
+      positions.setX(i, x + z * (x < 0 ? startSlope : endSlope));
+    }
+    positions.needsUpdate = true;
+    box.computeVertexNormals();
+    box.computeBoundingBox();
+    box.computeBoundingSphere();
+    return box;
+  }, [width, height, depth, startSlope, endSlope, zOffset]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <primitive object={geometry} attach="geometry" dispose={null} />;
+}
+
+function WallWithOpenings({
+  wall,
+  openings,
+  visualHeight = wall.height,
+  visibleWalls,
+  heightOf = fullWallHeight,
+}: {
+  wall: Wall;
+  openings: WallOpening[];
+  visualHeight?: number;
+  visibleWalls: Wall[];
+  heightOf?: (wall: Wall) => number;
+}) {
+  const wallProject = usePlanStore(activeProject);
+  const miters = useMemo(
+    () =>
+      wallEndpointMiters(
+        wall,
+        visibleWalls,
+        wallProject.openings ?? [],
+        heightOf,
+      ),
+    [wall, visibleWalls, wallProject.openings, heightOf],
+  );
+  const allElectricalPoints = (
+    wallProject.electricalPoints ?? EMPTY_ELECTRICAL_POINTS
+  ).filter((point) =>
+    isEntityVisible(
+      wallProject,
+      point,
+      point.kind === "light" ? "lighting" : "electrical",
+      "3d",
+    ),
+  );
+  const updateElectricalPoint = usePlanStore(
+    (state) => state.updateElectricalPoint,
+  );
+  const electricalPoints = allElectricalPoints.filter(
+    (point) => point.wallId === wall.id,
+  );
+  const selected = usePlanStore(
+      (state) =>
+        state.selected?.type === "wall" && state.selected.id === wall.id,
+    ),
+    paintMode = usePlanStore((state) => state.editor3DTool === "paint"),
+    paintBrush = usePlanStore((state) => state.wallPaintBrush),
+    setSelected = usePlanStore((state) => state.setSelected),
+    setSelectedWallFace = usePlanStore((state) => state.setSelectedWallFace),
+    updateWallFace = usePlanStore((state) => state.updateWallFace),
+    [previewFace, setPreviewFace] = useState<"front" | "back" | null>(null);
+  const displayHeight = Math.max(0.12, Math.min(wall.height, visualHeight)),
+    dx = wall.end.x - wall.start.x,
+    dz = wall.end.y - wall.start.y,
+    length = Math.hypot(dx, dz),
+    segments: Array<{ x: number; y: number; w: number; h: number }> = [];
+  const validOpenings = openings.filter((opening) =>
+    isRenderableOpening(opening, wall),
+  );
+  // Divide a parede em faixas sem sobrepor aberturas.
+  const cuts = validOpenings
+    .map((opening) => ({
+      left: Math.max(
+        -length / 2,
+        (opening.offset - 0.5) * length - opening.width / 2,
+      ),
+      right: Math.min(
+        length / 2,
+        (opening.offset - 0.5) * length + opening.width / 2,
+      ),
+      bottom: Math.max(0, opening.sillHeight),
+      top: Math.min(displayHeight, opening.sillHeight + opening.height),
+    }))
+    .filter((cut) => cut.right > cut.left && cut.top > cut.bottom);
+  const xs = [
+    ...new Set([
+      -length / 2,
+      length / 2,
+      ...cuts.flatMap((c) => [c.left, c.right]),
+    ]),
+  ].sort((a, b) => a - b);
+  const ys = [
+    ...new Set([0, displayHeight, ...cuts.flatMap((c) => [c.bottom, c.top])]),
+  ].sort((a, b) => a - b);
+  for (let i = 0; i < xs.length - 1; i++) {
+    const w = xs[i + 1] - xs[i],
+      x = (xs[i + 1] + xs[i]) / 2;
+    if (w <= 0.00001) continue;
+    let start: number | null = null;
+    for (let j = 0; j < ys.length - 1; j++) {
+      const y = (ys[j] + ys[j + 1]) / 2;
+      const solid = !cuts.some(
+        (c) => x > c.left && x < c.right && y > c.bottom && y < c.top,
+      );
+      if (solid && start === null) start = ys[j];
+      if (start !== null && (!solid || j === ys.length - 2)) {
+        const end = solid ? ys[j + 1] : ys[j];
+        if (end - start > 0.00001)
+          segments.push({ x, y: (start + end) / 2, w, h: end - start });
+        start = null;
+      }
+    }
+  }
+  // Rodapé de 10 cm, interrompido nas portas e em aberturas baixas.
+  const cutView = displayHeight < wall.height - 0.001;
+  const trimSegments = segments.filter((s) => s.y - s.h / 2 < 0.00001);
+  return (
+    <group
+      position={[
+        (wall.start.x + wall.end.x) / 2,
+        0,
+        (wall.start.y + wall.end.y) / 2,
+      ]}
+      rotation={[0, -Math.atan2(dz, dx), 0]}
+    >
+      {segments.map((s, i) => (
+        <mesh
+          key={i}
+          castShadow
+          receiveShadow
+          position={[s.x, s.y, 0]}
+          onPointerMove={(event) => {
+            if (paintMode) {
+              event.stopPropagation();
+              setPreviewFace(
+                (event.face?.normal.z ?? 0) >= 0 ? "front" : "back",
+              );
+            }
+          }}
+          onPointerOut={() => paintMode && setPreviewFace(null)}
+          onClick={(event) => {
+            event.stopPropagation();
+            const face = (event.face?.normal.z ?? 0) >= 0 ? "front" : "back";
+            if (paintMode && paintBrush)
+              updateWallFace(wall.id, face, paintBrush);
+            setSelected({ type: "wall", id: wall.id });
+            setSelectedWallFace(face);
+          }}
+        >
+          <JoinedWallBox
+            width={s.w}
+            height={s.h}
+            depth={wall.thickness}
+            startSlope={
+              Math.abs(s.x - s.w / 2 + length / 2) < 0.00001 ? miters.start : 0
+            }
+            endSlope={
+              Math.abs(s.x + s.w / 2 - length / 2) < 0.00001 ? miters.end : 0
+            }
+          />
+          <WallSegmentMaterials
+            wall={wall}
+            selected={selected}
+            previewFace={paintMode ? previewFace : null}
+            preview={paintBrush}
+            segment={s}
+            cutTop={
+              cutView && Math.abs(s.y + s.h / 2 - displayHeight) < 0.00001
+            }
+          />
+          {(selected || previewFace) && (
+            <Edges color="#1ac58b" lineWidth={1.5} />
+          )}
+        </mesh>
+      ))}
+      {trimSegments.flatMap((s, i) =>
+        [-1, 1].map((side) => {
+          const trim =
+            wall.baseboards?.[side === 1 ? "front" : "back"] ??
+            DEFAULT_WALL_BASEBOARD;
+          if (!trim.enabled) return null;
+          const height = Math.min(trim.height, s.h, displayHeight);
+          const trimDepth = trim.thickness;
+          if (!(height > 0 && trimDepth > 0)) return null;
+          return (
+            <mesh
+              key={`trim-${i}-${side}`}
+              position={[
+                s.x,
+                height / 2,
+                side * (wall.thickness / 2 + trimDepth / 2),
+              ]}
+              castShadow
+              receiveShadow
+              raycast={() => null}
+            >
+              <JoinedWallBox
+                width={s.w}
+                height={height}
+                depth={trimDepth}
+                zOffset={side * (wall.thickness / 2 + trimDepth / 2)}
+                startSlope={
+                  Math.abs(s.x - s.w / 2 + length / 2) < 0.00001
+                    ? miters.start
+                    : 0
+                }
+                endSlope={
+                  Math.abs(s.x + s.w / 2 - length / 2) < 0.00001
+                    ? miters.end
+                    : 0
+                }
+              />
+              <meshStandardMaterial color={trim.color} roughness={0.72} />
+            </mesh>
+          );
+        }),
+      )}
+      {validOpenings
+        .filter(
+          (opening) =>
+            opening.sillHeight + opening.height <= displayHeight + 0.001,
+        )
+        .map((opening) => (
+          <OpeningModel
+            key={opening.id}
+            opening={opening}
+            length={length}
+            thickness={wall.thickness}
+          />
+        ))}
+      {electricalPoints
+        .filter((point) => point.elevation + point.height / 2 <= displayHeight)
+        .map((point) => (
+          <ElectricalModel
+            key={point.id}
+            point={point}
+            length={length}
+            thickness={wall.thickness}
+            powered={
+              point.kind === "light" &&
+              allElectricalPoints.some(
+                (control) =>
+                  control.kind === "switch" &&
+                  control.isOn &&
+                  control.linkedLightIds.includes(point.id),
+              )
+            }
+            onToggle={() =>
+              point.kind === "switch" &&
+              updateElectricalPoint(point.id, { isOn: !point.isOn })
+            }
+          />
+        ))}
+    </group>
+  );
+}
+function ElectricalModel({
+  point,
+  length,
+  thickness,
+  powered,
+  onToggle,
+}: {
+  point: ElectricalPoint;
+  length: number;
+  thickness: number;
+  powered: boolean;
+  onToggle: () => void;
+}) {
+  const x = (point.offset - 0.5) * length,
+    z = (point.side === "inside" ? 1 : -1) * (thickness / 2 + 0.012),
+    width = point.width,
+    height = point.height;
+  return (
+    <group
+      position={[x, point.elevation, z]}
+      rotation={[0, point.side === "inside" ? 0 : Math.PI, 0]}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}
+    >
+      <mesh castShadow>
+        <boxGeometry args={[width, height, 0.025]} />
+        <meshStandardMaterial
+          color={point.kind === "light" && powered ? "#fff2a8" : point.color}
+          emissive={point.kind === "light" && powered ? "#ffd34d" : "#000000"}
+          emissiveIntensity={powered ? 1.8 : 0}
+          roughness={0.55}
+        />
+      </mesh>
+      {point.kind === "outlet" || point.kind === "equipment" ? (
+        <>
+          {[-0.025, 0.025].map((value) => (
+            <mesh key={value} position={[value, 0, 0.015]}>
+              <cylinderGeometry args={[0.008, 0.008, 0.012, 10]} />
+              <meshStandardMaterial color="#263432" />
+            </mesh>
+          ))}
+        </>
+      ) : point.kind === "switch" ? (
+        <mesh
+          position={[0, 0, 0.016]}
+          rotation={[point.isOn ? -0.12 : 0.12, 0, 0]}
+        >
+          <boxGeometry args={[0.055, 0.07, 0.01]} />
+          <meshStandardMaterial color={point.isOn ? "#8fd0a8" : "#dde4e1"} />
+        </mesh>
+      ) : point.kind === "panel" ? (
+        Array.from({ length: 4 }, (_, index) => (
+          <mesh
+            key={index}
+            position={[0, height * 0.3 - index * height * 0.2, 0.016]}
+          >
+            <boxGeometry args={[width * 0.75, 0.025, 0.01]} />
+            <meshStandardMaterial color="#4f5d59" />
+          </mesh>
+        ))
+      ) : (
+        <mesh position={[0, 0, 0.016]}>
+          <circleGeometry args={[0.035, 18]} />
+          <meshStandardMaterial color={powered ? "#fff2a8" : "#3978a8"} />
+        </mesh>
+      )}
+      {powered && (
+        <pointLight
+          position={[0, 0, 0.25]}
+          color="#ffe7a0"
+          intensity={1.2}
+          distance={4}
+        />
+      )}
+    </group>
+  );
+}
+function OpeningModel({
+  opening,
+  length,
+  thickness,
+}: {
+  opening: WallOpening;
+  length: number;
+  thickness: number;
+}) {
+  const x = (opening.offset - 0.5) * length;
+  if (opening.kind === "window")
+    return (
+      <group position={[x, opening.sillHeight + opening.height / 2, 0]}>
+        <mesh
+          castShadow
+          receiveShadow
+          position={[0, -opening.height / 2 - 0.012, 0]}
+        >
+          <boxGeometry args={[opening.width + 0.06, 0.024, thickness + 0.08]} />
+          <meshStandardMaterial color="#dedbd3" roughness={0.48} />
+        </mesh>
+        <BoxPart
+          position={[0, opening.height / 2 - 0.035, 0]}
+          scale={[opening.width, 0.07, thickness + 0.04]}
+          color={opening.color}
+        />
+        <BoxPart
+          position={[0, -opening.height / 2 + 0.035, 0]}
+          scale={[opening.width, 0.07, thickness + 0.04]}
+          color={opening.color}
+        />
+        <BoxPart
+          position={[-opening.width / 2 + 0.035, 0, 0]}
+          scale={[0.07, opening.height, thickness + 0.04]}
+          color={opening.color}
+        />
+        <BoxPart
+          position={[opening.width / 2 - 0.035, 0, 0]}
+          scale={[0.07, opening.height, thickness + 0.04]}
+          color={opening.color}
+        />
+        <mesh position={[0, 0, 0]}>
+          <boxGeometry
+            args={[opening.width - 0.09, opening.height - 0.09, 0.018]}
+          />
+          <meshPhysicalMaterial
+            color="#a9dbe1"
+            transparent
+            opacity={Math.max(0.12, 1 - opening.transparency)}
+            roughness={0.08}
+            metalness={0.08}
+          />
+        </mesh>
+        {Array.from({ length: opening.leaves - 1 }, (_, i) => (
+          <BoxPart
+            key={i}
+            position={[
+              -opening.width / 2 + (opening.width / opening.leaves) * (i + 1),
+              0,
+              0,
+            ]}
+            scale={[0.035, opening.height - 0.08, 0.04]}
+            color={opening.color}
+          />
+        ))}
+      </group>
+    );
+  const casing = Math.min(0.045, opening.width / 12);
+  const frameColor = opening.color;
+  return (
+    <group>
+      <DoorLeaf opening={opening} x={x} />
+      {[-1, 1].map((side) => (
+        <group
+          key={side}
+          position={[x, opening.sillHeight, side * (thickness / 2 + 0.012)]}
+        >
+          {[-1, 1].map((edge) => (
+            <mesh
+              key={edge}
+              castShadow
+              receiveShadow
+              position={[
+                edge * (opening.width / 2 + casing / 2),
+                opening.height / 2,
+                0,
+              ]}
+            >
+              <boxGeometry args={[casing, opening.height, 0.024]} />
+              <meshStandardMaterial color={frameColor} roughness={0.65} />
+            </mesh>
+          ))}
+          <mesh
+            castShadow
+            receiveShadow
+            position={[0, opening.height + casing / 2, 0]}
+          >
+            <boxGeometry args={[opening.width + casing * 2, casing, 0.024]} />
+            <meshStandardMaterial color={frameColor} roughness={0.65} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+function DoorLeaf({
+  opening,
+  x,
+}: {
+  opening: Extract<WallOpening, { kind: "door" }>;
+  x: number;
+}) {
+  const leaf = useRef<Group>(null),
+    direction = opening.openingSide === "left" ? 1 : -1,
+    hinge =
+      opening.openingSide === "left" ? -opening.width / 2 : opening.width / 2,
+    target = (direction * opening.openAngle * Math.PI) / 180;
+  useFrame((_, delta) => {
+    if (leaf.current)
+      leaf.current.rotation.y +=
+        (target - leaf.current.rotation.y) * Math.min(1, delta * 8);
+  });
+  return (
+    <group position={[x, opening.sillHeight, 0]}>
+      <group ref={leaf} position={[hinge, 0, 0]}>
+        <mesh
+          castShadow
+          position={[(direction * opening.width) / 2, opening.height / 2, 0]}
+        >
+          <boxGeometry args={[opening.width, opening.height, 0.045]} />
+          <meshStandardMaterial
+            color={opening.color}
+            roughness={opening.material.includes("Vidro") ? 0.1 : 0.72}
+            transparent={opening.material.includes("Vidro")}
+            opacity={opening.material.includes("Vidro") ? 0.45 : 1}
+          />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+function ArchitecturalLighting({
+  bounds,
+  quality,
+}: {
+  bounds: ReturnType<typeof calculateProjectBounds>;
+  quality: "performance" | "balanced" | "high" | "ultra";
+}) {
+  const centerX = bounds?.centerX ?? 0;
+  const centerZ = bounds?.centerY ?? 0;
+  const span = Math.max(bounds?.width ?? 5, bounds?.height ?? 5, 4);
+  const target = useMemo(() => new Object3D(), []);
+  const profile = getGraphicsQualityProfile(quality);
+  const advanced = quality === "high" || quality === "ultra";
+  const resolution = profile.shadowMapSize;
+  // Tight shadow frustum, sized to the whole project rather than a fixed world area.
+  const shadowExtent = span * 0.85 + 2;
+  return (
+    <>
+      {quality !== "performance" && (
+        <Environment
+          key={quality}
+          resolution={quality === "ultra" ? 512 : advanced ? 256 : 128}
+          frames={1}
+          environmentIntensity={profile.environmentIntensity}
+        >
+          {/* Broad neutral studio sources provide material reflections.
+              This is procedural studio lighting, not a photographic HDRI. */}
+          <Lightformer
+            intensity={2.1}
+            color="#fff7ed"
+            position={[4, 6, 2]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[8, 8, 1]}
+          />
+          <Lightformer
+            intensity={1.15}
+            color="#e9f1ff"
+            position={[-5, 3, 0]}
+            rotation={[0, Math.PI / 2, 0]}
+            scale={[6, 5, 1]}
+          />
+          <Lightformer
+            intensity={0.85}
+            color="#ffffff"
+            position={[0, 3, -5]}
+            scale={[6, 4, 1]}
+          />
+        </Environment>
+      )}
+      <hemisphereLight
+        args={["#eef4ff", "#b5a99a", quality === "performance" ? 0.85 : 0.55]}
+      />
+      <group position={[centerX, 0, centerZ]}>
+        <primitive object={target} />
+        <directionalLight
+          target={target}
+          castShadow
+          color="#fff4e5"
+          position={[span * 0.85, span * 1.1, span * 0.55]}
+          intensity={quality === "performance" ? 1.6 : 1.35}
+          shadow-radius={quality === "ultra" ? 3 : advanced ? 2.5 : 1.5}
+          shadow-mapSize={[resolution, resolution]}
+          shadow-camera-left={-shadowExtent}
+          shadow-camera-right={shadowExtent}
+          shadow-camera-top={shadowExtent}
+          shadow-camera-bottom={-shadowExtent}
+          shadow-camera-near={0.1}
+          shadow-camera-far={span * 5 + 5}
+          shadow-bias={-0.00012}
+          shadow-normalBias={0.012}
+        />
+        <directionalLight
+          color="#eaf2ff"
+          position={[-span * 0.7, span * 0.8, -span * 0.5]}
+          intensity={quality === "performance" ? 0.15 : 0.32}
+          target={target}
+        />
+      </group>
     </>
-    if (kind === 'stove') return <><BoxPart position={[0,h*.45,0]} scale={[w,h*.9,d]} color={item.color}/><BoxPart position={[0,h*.92,0]} scale={[w,.05,d]} color="#252c2a"/>{[-.25,.25].flatMap((x)=>[-.25,.25].map(z=><mesh key={`${x}-${z}`} position={[x*w,h*.96,z*d]}><cylinderGeometry args={[Math.min(w,d)*.13,Math.min(w,d)*.13,.025,18]}/><meshStandardMaterial color="#151a19" metalness={.5}/></mesh>))}<BoxPart position={[0,h*.43,d*.505]} scale={[w*.74,h*.48,.03]} color="#374847"/></>
-    if (kind === 'sink') return <><BoxPart position={[0,h*.42,0]} scale={[w,h*.84,d]} color={item.color}/><BoxPart position={[0,h*.88,0]} scale={[w,.08,d]} color={item.secondaryColor}/><mesh position={[0,h*.89,0]}><boxGeometry args={[w*.58,.08,d*.55]}/><meshStandardMaterial color="#819392"/></mesh><mesh position={[0,h*1.05,-d*.25]}><torusGeometry args={[Math.min(w,d)*.13,.018,8,18,Math.PI]}/><meshStandardMaterial color="#596462" metalness={.8}/></mesh></>
-    if (kind === 'washer' || kind === 'appliance' || kind === 'electronics') return <><BoxPart position={[0,h/2,0]} scale={[w,h,d]} color={item.color}/><mesh position={[0,h*.48,d*.51]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[Math.min(w,h)*.28,Math.min(w,h)*.28,.035,24]}/><meshStandardMaterial color="#60787a" metalness={.25}/></mesh><mesh position={[0,h*.48,d*.54]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[Math.min(w,h)*.19,Math.min(w,h)*.19,.04,24]}/><meshPhysicalMaterial color="#a9cacc" transparent opacity={.55}/></mesh><BoxPart position={[-w*.2,h*.82,d*.53]} scale={[w*.32,.035,.025]} color="#35413e"/></>
-    if (kind === 'shelf') return <>{[-.47,.47].map(x=><BoxPart key={x} position={[x*w,h/2,0]} scale={[w*.06,h,d]} color={item.color}/>)}{[.05,.36,.68,.97].map(y=><BoxPart key={y} position={[0,y*h,0]} scale={[w,.055,d]} color={item.color}/>)}<BoxPart position={[-w*.25,h*.19,0]} scale={[w*.22,h*.25,d*.75]} color={item.secondaryColor}/><BoxPart position={[w*.24,h*.52,0]} scale={[w*.3,h*.18,d*.78]} color={item.secondaryColor}/></>
-    if (kind === 'mirror') return <><BoxPart position={[0,h/2,0]} scale={[w,h,.035]} color="#34403d"/><BoxPart position={[0,h/2,d*.15]} scale={[w*.91,h*.92,.018]} color="#9fc5c8"/></>
-    if (kind === 'curtain') return <>{[-.42,-.28,-.14,0,.14,.28,.42].map(x=><mesh key={x} position={[x*w,h/2,0]}><cylinderGeometry args={[w*.075,w*.075,h,10]}/><meshStandardMaterial color={item.color} roughness={.9}/></mesh>)}<BoxPart position={[0,h+.03,0]} scale={[w,.035,.035]} color="#555f5c"/></>
-    return <><BoxPart position={[0,h/2,0]} scale={[w,h,d]} color={item.color}/><BoxPart position={[0,h*.72,d*.505]} scale={[w*.75,.025,.02]} color={item.secondaryColor}/></>
-  })()
-  const position=projectToScene(item.x,item.y,item.elevation),visual=<group ref={group} position={[position.x,position.y,position.z]} rotation={[0,projectRotationToScene(item.rotation),0]} scale={[item.flipX?-1:1,1,item.flipY?-1:1]} onClick={event=>{event.stopPropagation();setSelected({type:'furniture',id:item.id})}}><FurnitureMaterialContext.Provider value={profile}>{content}</FurnitureMaterialContext.Provider>{selected&&<mesh position={[0,h/2,0]}><boxGeometry args={[w+.08,h+.08,d+.08]}/><meshBasicMaterial color="#24c98a" transparent opacity={.08}/><Edges color="#19a875" lineWidth={2}/></mesh>}</group>
-  if(!selected||!active)return visual
-  return <TransformControls mode={transformMode} translationSnap={translationSnap||undefined} rotationSnap={rotationSnap ? rotationSnap*Math.PI/180 : undefined} showX={transformMode!=='rotate'} showY showZ={transformMode!=='rotate'} onMouseDown={beginInteraction} onObjectChange={()=>{const object=group.current;if(!object)return;if(transformMode==='scale'){const sx=Math.abs(object.scale.x),sy=Math.abs(object.scale.y),sz=Math.abs(object.scale.z);object.scale.set(item.flipX?-1:1,1,item.flipY?-1:1);previewTransform(item.id,{width:Math.max(.1,item.width*sx),height:Math.max(.02,item.height*sy),depth:Math.max(.1,item.depth*sz)});return}const point=sceneToProject(object.position);previewTransform(item.id,{...point,rotation:sceneRotationToProject(object.rotation.y)})}} onMouseUp={commitInteraction}>{visual}</TransformControls>
+  );
 }
-
-function WallSegmentMaterials({wall,selected,previewFace,preview}:{wall:Wall;selected:boolean;previewFace?:'front'|'back'|null;preview?:WallSurfaceMaterial|null}){const base=wallMaterialProfile(wall),fallback:WallSurfaceMaterial={color:wall.color,material:wall.material,finish:'Fosco',roughness:base.roughness,scale:1,rotation:0,groutColor:'#d8d2c8',groutWidth:.002},front=previewFace==='front'&&preview?preview:wall.faceMaterials?.front??fallback,back=previewFace==='back'&&preview?preview:wall.faceMaterials?.back??fallback;return <>{[0,1,2,3].map(index=><meshPhysicalMaterial key={index} attach={`material-${index}`} color={base.color} roughness={base.roughness} metalness={base.metalness} clearcoat={base.clearcoat} clearcoatRoughness={base.clearcoatRoughness}/>) }<meshPhysicalMaterial attach="material-4" color={front.color} roughness={front.roughness} clearcoat={Math.max(0,.45-front.roughness*.35)} emissive={selected||previewFace==='front'?'#15956d':'#000000'} emissiveIntensity={previewFace==='front' ? .2 : selected ? .12 : 0}/><meshPhysicalMaterial attach="material-5" color={back.color} roughness={back.roughness} clearcoat={Math.max(0,.45-back.roughness*.35)} emissive={selected||previewFace==='back'?'#15956d':'#000000'} emissiveIntensity={previewFace==='back' ? .2 : selected ? .12 : 0}/></>}
-
-function WallWithOpenings({ wall, openings }: { wall: Wall; openings: WallOpening[] }) {
-  const allElectricalPoints=usePlanStore(state=>activeProject(state).electricalPoints??EMPTY_ELECTRICAL_POINTS)
-  const updateElectricalPoint=usePlanStore(state=>state.updateElectricalPoint)
-  const electricalPoints=allElectricalPoints.filter(point=>point.wallId===wall.id)
-  const selected=usePlanStore(state=>state.selected?.type==='wall'&&state.selected.id===wall.id),paintMode=usePlanStore(state=>state.editor3DTool==='paint'),paintBrush=usePlanStore(state=>state.wallPaintBrush),setSelected=usePlanStore(state=>state.setSelected),setSelectedWallFace=usePlanStore(state=>state.setSelectedWallFace),updateWallFace=usePlanStore(state=>state.updateWallFace),[previewFace,setPreviewFace]=useState<'front'|'back'|null>(null)
-  const dx=wall.end.x-wall.start.x,dz=wall.end.y-wall.start.y,length=Math.hypot(dx,dz),segments:Array<{x:number;y:number;w:number;h:number}>=[]
-  const validOpenings=openings.filter(opening=>isRenderableOpening(opening,wall))
-  let cursor=-length/2
-  for(const opening of [...validOpenings].sort((a,b)=>a.offset-b.offset)){const center=(opening.offset-.5)*length,left=Math.max(-length/2,center-opening.width/2),right=Math.min(length/2,center+opening.width/2);if(left>cursor)segments.push({x:(cursor+left)/2,y:wall.height/2,w:left-cursor,h:wall.height});const sill=Math.max(0,opening.sillHeight),top=Math.min(wall.height,sill+opening.height);if(sill>0)segments.push({x:center,y:sill/2,w:right-left,h:sill});if(top<wall.height)segments.push({x:center,y:(top+wall.height)/2,w:right-left,h:wall.height-top});cursor=Math.max(cursor,right)}
-  if(cursor<length/2)segments.push({x:(cursor+length/2)/2,y:wall.height/2,w:length/2-cursor,h:wall.height})
-  return <group position={[(wall.start.x+wall.end.x)/2,0,(wall.start.y+wall.end.y)/2]} rotation={[0,-Math.atan2(dz,dx),0]}>{segments.map((s,i)=><mesh key={i} castShadow receiveShadow position={[s.x,s.y,0]} onPointerMove={event=>{if(paintMode){event.stopPropagation();setPreviewFace((event.face?.normal.z??0)>=0?'front':'back')}}} onPointerOut={()=>paintMode&&setPreviewFace(null)} onClick={event=>{event.stopPropagation();const face=(event.face?.normal.z??0)>=0?'front':'back';if(paintMode&&paintBrush)updateWallFace(wall.id,face,paintBrush);setSelected({type:'wall',id:wall.id});setSelectedWallFace(face)}}><boxGeometry args={[s.w,s.h,wall.thickness]}/><WallSegmentMaterials wall={wall} selected={selected} previewFace={paintMode?previewFace:null} preview={paintBrush}/>{(selected||previewFace)&&<Edges color="#1ac58b" lineWidth={1.5}/>}</mesh>)}{validOpenings.map(opening=><OpeningModel key={opening.id} opening={opening} length={length} thickness={wall.thickness}/>)}{electricalPoints.map(point=><ElectricalModel key={point.id} point={point} length={length} thickness={wall.thickness} powered={point.kind==='light'&&allElectricalPoints.some(control=>control.kind==='switch'&&control.isOn&&control.linkedLightIds.includes(point.id))} onToggle={()=>point.kind==='switch'&&updateElectricalPoint(point.id,{isOn:!point.isOn})}/>)}</group>
-}
-function ElectricalModel({point,length,thickness,powered,onToggle}:{point:ElectricalPoint;length:number;thickness:number;powered:boolean;onToggle:()=>void}){
-  const x=(point.offset-.5)*length,z=(point.side==='inside'?1:-1)*(thickness/2+.012),width=point.width,height=point.height
-  return <group position={[x,point.elevation,z]} rotation={[0,point.side==='inside'?0:Math.PI,0]} onClick={event=>{event.stopPropagation();onToggle()}}><mesh castShadow><boxGeometry args={[width,height,.025]}/><meshStandardMaterial color={point.kind==='light'&&powered?'#fff2a8':point.color} emissive={point.kind==='light'&&powered?'#ffd34d':'#000000'} emissiveIntensity={powered?1.8:0} roughness={.55}/></mesh>{point.kind==='outlet'||point.kind==='equipment'?<>{[-.025,.025].map(value=><mesh key={value} position={[value,0,.015]}><cylinderGeometry args={[.008,.008,.012,10]}/><meshStandardMaterial color="#263432"/></mesh>)}</>:point.kind==='switch'?<mesh position={[0,0,.016]} rotation={[point.isOn?-.12:.12,0,0]}><boxGeometry args={[.055,.07,.01]}/><meshStandardMaterial color={point.isOn?'#8fd0a8':'#dde4e1'}/></mesh>:point.kind==='panel'?Array.from({length:4},(_,index)=><mesh key={index} position={[0,height*.3-index*height*.2,.016]}><boxGeometry args={[width*.75,.025,.01]}/><meshStandardMaterial color="#4f5d59"/></mesh>):<mesh position={[0,0,.016]}><circleGeometry args={[.035,18]}/><meshStandardMaterial color={powered?'#fff2a8':'#3978a8'}/></mesh>}{powered&&<pointLight position={[0,0,.25]} color="#ffe7a0" intensity={1.2} distance={4}/>}</group>
-}
-function OpeningModel({opening,length,thickness}:{opening:WallOpening;length:number;thickness:number}){
-  const x=(opening.offset-.5)*length
-  if(opening.kind==='window')return <group position={[x,opening.sillHeight+opening.height/2,0]}><BoxPart position={[0,opening.height/2-.035,0]} scale={[opening.width,.07,thickness+.04]} color={opening.color}/><BoxPart position={[0,-opening.height/2+.035,0]} scale={[opening.width,.07,thickness+.04]} color={opening.color}/><BoxPart position={[-opening.width/2+.035,0,0]} scale={[.07,opening.height,thickness+.04]} color={opening.color}/><BoxPart position={[opening.width/2-.035,0,0]} scale={[.07,opening.height,thickness+.04]} color={opening.color}/><mesh position={[0,0,0]}><boxGeometry args={[opening.width-.09,opening.height-.09,.018]}/><meshPhysicalMaterial color="#a9dbe1" transparent opacity={Math.max(.12,1-opening.transparency)} roughness={.08} metalness={.08}/></mesh>{Array.from({length:opening.leaves-1},(_,i)=><BoxPart key={i} position={[-opening.width/2+opening.width/opening.leaves*(i+1),0,0]} scale={[.035,opening.height-.08,.04]} color={opening.color}/>)}</group>
-  return <DoorLeaf opening={opening} x={x}/>
-}
-function DoorLeaf({opening,x}:{opening:Extract<WallOpening,{kind:'door'}>;x:number}){const leaf=useRef<Group>(null),direction=opening.openingSide==='left'?1:-1,hinge=opening.openingSide==='left'?-opening.width/2:opening.width/2,target=direction*opening.openAngle*Math.PI/180;useFrame((_,delta)=>{if(leaf.current)leaf.current.rotation.y+=(target-leaf.current.rotation.y)*Math.min(1,delta*8)});return <group position={[x,0,0]}><group ref={leaf} position={[hinge,0,0]}><mesh castShadow position={[direction*opening.width/2,opening.height/2,0]}><boxGeometry args={[opening.width,opening.height,.045]}/><meshStandardMaterial color={opening.color} roughness={opening.material.includes('Vidro') ? .1 : .72} transparent={opening.material.includes('Vidro')} opacity={opening.material.includes('Vidro') ? .45 : 1}/></mesh></group></group>}
 
 export function Editor3DInteractive() {
-  const project=usePlanStore(activeProject),dimensionSettings=usePlanStore(state=>state.dimensionSettings),selected=usePlanStore(state=>state.selected),selectedWallFace=usePlanStore(state=>state.selectedWallFace),setSelected=usePlanStore(state=>state.setSelected),addFurniture=usePlanStore(state=>state.addFurniture),quality=usePlanStore(state=>state.graphicsQuality??'balanced'),tool=usePlanStore(state=>state.editor3DTool),setTool=usePlanStore(state=>state.setEditor3DTool),setPaintBrush=usePlanStore(state=>state.setWallPaintBrush),[pendingFurniture,setPendingFurniture]=useState<string|null>(null)
-  const changeTool=useCallback((next:Editor3DTool)=>{if(next==='paint'){const wall=selected?.type==='wall'?project.walls.find(item=>item.id===selected.id):undefined,base=wall&&selectedWallFace?wall.faceMaterials?.[selectedWallFace]:undefined;setPaintBrush(wall?base??{color:wall.color,material:wall.material,finish:'Fosco',roughness:.86,scale:1,rotation:0,groutColor:'#d8d2c8',groutWidth:.002}:null)}setTool(next)},[project.walls,selected,selectedWallFace,setPaintBrush,setTool])
-  const inferredPolygons=findClosedWallPolygons(project.walls),transformMode=tool==='scale'?'scale':tool==='rotate'?'rotate':'translate',transformActive=tool==='translate'||tool==='rotate'||tool==='scale'
-  useKeyboardShortcuts3D(changeTool)
-  useEffect(()=>{const start=(event:Event)=>setPendingFurniture((event as CustomEvent<string>).detail);window.addEventListener('arqplan:place-furniture-3d',start);return()=>window.removeEventListener('arqplan:place-furniture-3d',start)},[])
-  return <div className="editor3d"><Canvas shadows dpr={quality==='performance'?1:quality==='high'?[1.5,2]:[1,1.5]} camera={{position:[7,8,9],fov:46}} gl={{antialias:true,powerPreference:'high-performance'}} onPointerMissed={()=>!pendingFurniture&&setSelected(null)}><color attach="background" args={[quality==='high'?'#e6ebe8':'#edf0ed']}/><ambientLight intensity={quality==='performance' ? .95 : 1.15}/><hemisphereLight args={['#dcecff','#806f5c',quality==='high' ? .75 : .45]}/><directionalLight castShadow position={[5,9,4]} intensity={quality==='high'?2.2:1.8} shadow-mapSize={quality==='high'?[4096,4096]:[2048,2048]} shadow-bias={-.00015}/><Grid args={[30,30]} cellSize={.5} cellColor="#c8d0cc" sectionSize={2.5} sectionColor="#a8b3ae" fadeDistance={28} infiniteGrid/>{!project.rooms.length&&inferredPolygons.map((points,index)=><PolygonFloor key={index} points={points}/>)}{project.rooms.map(room=><RoomFloor key={room.id} room={room}/>)}{project.walls.map(wall=><WallWithOpenings key={wall.id} wall={wall} openings={(project.openings??[]).filter(opening=>opening.wallId===wall.id)}/>)}{(project.furniture??[]).map(item=><FurnitureModel key={item.id} item={item} transformMode={transformMode} active={transformActive}/>)}<Dimensions3D rooms={project.rooms} walls={project.walls} settings={dimensionSettings}/>{quality!=='performance'&&<ContactShadows position={[0,-.01,0]} opacity={quality==='high' ? .34 : .24} scale={24} blur={quality==='high'?3.2:2.4}/>}<OrbitControls makeDefault enabled={!pendingFurniture&&(tool==='navigate'||!transformActive)} target={[2,0,2]} minDistance={2} maxDistance={30} maxPolarAngle={Math.PI/2.02}/>{pendingFurniture&&<ObjectPlacementPreview definitionId={pendingFurniture} onCancel={()=>setPendingFurniture(null)} onPlace={(x,z)=>{addFurniture(pendingFurniture,x,z);setPendingFurniture(null)}}/>}</Canvas><Editor3DToolbar tool={tool} onToolChange={changeTool} hasFurniture={selected?.type==='furniture'}/><GraphicsQualitySelector/><div className="view-help"><b>{pendingFurniture?'Posicione o objeto no piso':'Editor 3D sincronizado'}</b><span>{pendingFurniture?'Clique para confirmar · ESC para cancelar':'V selecionar · G mover · R rotacionar · S redimensionar'}</span></div></div>
+  const project = usePlanStore((state) =>
+      visibleProject3D(activeProject(state)),
+    ),
+    dimensionSettings = usePlanStore((state) => state.dimensionSettings),
+    selected = usePlanStore((state) => state.selected),
+    selectedWallFace = usePlanStore((state) => state.selectedWallFace),
+    setSelected = usePlanStore((state) => state.setSelected),
+    addFurniture = usePlanStore((state) => state.addFurniture),
+    quality = usePlanStore((state) => state.graphicsQuality ?? "balanced"),
+    tool = usePlanStore((state) => state.editor3DTool),
+    setTool = usePlanStore((state) => state.setEditor3DTool),
+    setPaintBrush = usePlanStore((state) => state.setWallPaintBrush),
+    pendingPlanned = usePlanStore((state) => state.pendingPlannedFurniture),
+    placePendingPlanned = usePlanStore(
+      (state) => state.placePendingPlannedFurniture,
+    ),
+    setPlanTool = usePlanStore((state) => state.setTool),
+    [pendingFurniture, setPendingFurniture] = useState<string | null>(null),
+    [draggingFurniture, setDraggingFurniture] = useState(false);
+  const changeTool = useCallback(
+    (next: Editor3DTool) => {
+      if (next === "paint") {
+        const wall =
+            selected?.type === "wall"
+              ? project.walls.find((item) => item.id === selected.id)
+              : undefined,
+          base =
+            wall && selectedWallFace
+              ? wall.faceMaterials?.[selectedWallFace]
+              : undefined;
+        setPaintBrush(
+          wall
+            ? (base ?? {
+                color: wall.color,
+                material: wall.material,
+                finish: "Fosco",
+                roughness: 0.86,
+                scale: 1,
+                rotation: 0,
+                groutColor: "#d8d2c8",
+                groutWidth: 0.002,
+              })
+            : null,
+        );
+      }
+      setTool(next);
+    },
+    [project.walls, selected, selectedWallFace, setPaintBrush, setTool],
+  );
+  const [cameraMode, setCameraMode] = useState<CameraMode>("perspective"),
+    [wallMode, setWallMode] = useState<WallDisplayMode>("full"),
+    [presentation, setPresentation] = useState(false),
+    [refitKey, setRefitKey] = useState(0),
+    [metrics, setMetrics] = useState<SceneMetrics>({
+      fps: 0,
+      drawCalls: 0,
+      triangles: 0,
+      textures: 0,
+      geometries: 0,
+    });
+  const bounds = useMemo(() => calculateProjectBounds(project), [project]),
+    inferredPolygons = useMemo(
+      () => findClosedWallPolygons(project.walls),
+      [project.walls],
+    ),
+    transformMode =
+      tool === "scale" ? "scale" : tool === "rotate" ? "rotate" : "translate",
+    transformActive =
+      tool === "translate" || tool === "rotate" || tool === "scale";
+  const wallHeight = useCallback(
+    (wall: Wall) => {
+      if (wallMode === "full" || cameraMode === "walkthrough")
+        return wall.height;
+      if (wallMode === "low") return Math.min(wall.height, 1.05);
+      if (wallMode === "open") return Math.min(wall.height, 1.25);
+      const midpointX = (wall.start.x + wall.end.x) / 2,
+        midpointY = (wall.start.y + wall.end.y) / 2,
+        isCameraSide =
+          midpointX > (bounds?.centerX ?? 0) ||
+          midpointY > (bounds?.centerY ?? 0);
+      return isCameraSide ? Math.min(wall.height, 1.05) : wall.height;
+    },
+    [bounds?.centerX, bounds?.centerY, cameraMode, wallMode],
+  );
+  useKeyboardShortcuts3D(changeTool);
+  useEffect(() => {
+    const start = (event: Event) =>
+      setPendingFurniture((event as CustomEvent<string>).detail);
+    window.addEventListener("arqplan:place-furniture-3d", start);
+    return () =>
+      window.removeEventListener("arqplan:place-furniture-3d", start);
+  }, []);
+  const placing = Boolean(pendingFurniture || pendingPlanned);
+  return (
+    <div className={`editor3d${presentation ? " presentation-mode" : ""}`}>
+      <Canvas
+        shadows={{ type: PCFShadowMap }}
+        dpr={[1, getGraphicsQualityProfile(quality).dpr]}
+        gl={{
+          antialias: true,
+          powerPreference: "high-performance",
+          toneMapping: ACESFilmicToneMapping,
+          toneMappingExposure: getGraphicsQualityProfile(quality).exposure,
+        }}
+        onPointerMissed={() =>
+          !placing && !draggingFurniture && setSelected(null)
+        }
+      >
+        <color
+          attach="background"
+          args={[
+            presentation
+              ? "#f4f6f5"
+              : quality === "high"
+                ? "#e6ebe8"
+                : "#edf0ed",
+          ]}
+        />
+        <ArchitecturalLighting bounds={bounds} quality={quality} />
+        {!presentation && (
+          <Grid
+            args={[30, 30]}
+            cellSize={0.5}
+            cellColor="#c8d0cc"
+            sectionSize={2.5}
+            sectionColor="#a8b3ae"
+            fadeDistance={28}
+            infiniteGrid
+          />
+        )}
+        {!project.rooms.length &&
+          inferredPolygons.map((points, index) => (
+            <PolygonFloor key={index} points={points} />
+          ))}
+        {project.rooms.map((room) => (
+          <RoomFloor key={room.id} room={room} />
+        ))}
+        {project.walls.map((wall) => (
+          <WallWithOpenings
+            key={wall.id}
+            wall={wall}
+            visibleWalls={project.walls}
+            heightOf={wallHeight}
+            visualHeight={wallHeight(wall)}
+            openings={(project.openings ?? []).filter(
+              (opening) => opening.wallId === wall.id,
+            )}
+          />
+        ))}
+        {(project.furniture ?? []).map((item) => (
+          <FurnitureModel
+            key={item.id}
+            item={item}
+            transformMode={transformMode}
+            active={!presentation && transformActive}
+            directDrag={
+              !presentation && (tool === "select" || tool === "translate")
+            }
+            onDraggingChange={setDraggingFurniture}
+          />
+        ))}
+        {!presentation && (
+          <Dimensions3D
+            rooms={project.rooms}
+            walls={project.walls}
+            settings={dimensionSettings}
+          />
+        )}{" "}
+        {quality !== "high" &&
+          quality !== "ultra" &&
+          getGraphicsQualityProfile(quality).contactShadows && (
+            <ContactShadows
+              position={[bounds?.centerX ?? 0, 0.003, bounds?.centerY ?? 0]}
+              opacity={quality === "ultra" ? 0.36 : 0.28}
+              scale={Math.max(bounds?.width ?? 5, bounds?.height ?? 5, 4) * 1.3}
+              far={1.25}
+              resolution={quality === "ultra" ? 1024 : 512}
+              blur={quality === "ultra" ? 3.5 : 3}
+            />
+          )}
+        <SceneCameraController
+          key={`${cameraMode}-${refitKey}`}
+          bounds={bounds}
+          mode={cameraMode}
+          enabled={
+            !placing &&
+            !draggingFurniture &&
+            (tool === "navigate" || !transformActive)
+          }
+        />
+        <ScenePerformanceMonitor onUpdate={setMetrics} />
+        {pendingFurniture && (
+          <ObjectPlacementPreview
+            definitionId={pendingFurniture}
+            onCancel={() => setPendingFurniture(null)}
+            onPlace={(x, z) => {
+              addFurniture(pendingFurniture, x, z);
+              setPendingFurniture(null);
+            }}
+          />
+        )}
+        {pendingPlanned && (
+          <PlannedFurniturePlacementPreview
+            config={pendingPlanned}
+            onCancel={() => setPlanTool("select")}
+            onPlace={placePendingPlanned}
+          />
+        )}
+        {(quality === "high" || quality === "ultra") && (
+          <EffectComposer
+            key={quality}
+            multisampling={0}
+            frameBufferType={HalfFloatType}
+            enableNormalPass={false}
+          >
+            <N8AO
+              aoRadius={quality === "ultra" ? 0.5 : 0.35}
+              intensity={quality === "ultra" ? 1.35 : 1.1}
+              distanceFalloff={1}
+              halfRes={quality !== "ultra"}
+              quality={quality === "ultra" ? "ultra" : "high"}
+            />
+            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+            <SMAA />
+          </EffectComposer>
+        )}
+      </Canvas>
+      {!presentation && (
+        <>
+          <Editor3DToolbar
+            tool={tool}
+            onToolChange={changeTool}
+            hasFurniture={selected?.type === "furniture"}
+          />
+          <GraphicsQualitySelector />
+        </>
+      )}
+      <SceneViewControls
+        cameraMode={cameraMode}
+        wallMode={wallMode}
+        presentation={presentation}
+        metrics={metrics}
+        onCameraMode={setCameraMode}
+        onWallMode={setWallMode}
+        onPresentation={() => setPresentation((value) => !value)}
+        onRefit={() => setRefitKey((value) => value + 1)}
+      />
+      {!presentation && (
+        <div className="view-help">
+          <b>
+            {placing
+              ? "Posicione o móvel na planta"
+              : draggingFurniture
+                ? "Movendo móvel"
+                : "Editor 3D sincronizado"}
+          </b>
+          <span>
+            {placing
+              ? "Clique para confirmar · ESC para cancelar"
+              : draggingFurniture
+                ? "Solte para confirmar · câmera bloqueada"
+                : "Clique e arraste para mover · G/R/S para transformar"}
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function Editor3D() {
-  const project = usePlanStore(activeProject)
-  const dimensionSettings = usePlanStore(s=>s.dimensionSettings)
-  const inferredPolygons=findClosedWallPolygons(project.walls)
-  return <div className="editor3d"><Canvas shadows camera={{ position: [7,8,9], fov: 46 }}><color attach="background" args={['#edf0ed']}/><ambientLight intensity={1.1}/><directionalLight castShadow position={[5,9,4]} intensity={1.8} shadow-mapSize={[2048,2048]}/><Grid args={[30,30]} cellSize={.5} cellColor="#c8d0cc" sectionSize={2.5} sectionColor="#a8b3ae" fadeDistance={28} infiniteGrid/>{!project.rooms.length&&inferredPolygons.map((points,index)=><PolygonFloor key={index} points={points}/>)}{project.rooms.map(room=><RoomFloor key={room.id} room={room}/>)}{project.walls.map(w=><WallWithOpenings key={w.id} wall={w} openings={(project.openings??[]).filter(o=>o.wallId===w.id)}/>)}{(project.furniture??[]).map(item=><FurnitureModel key={item.id} item={item}/>)}<Dimensions3D rooms={project.rooms} walls={project.walls} settings={dimensionSettings}/><ContactShadows position={[0,-.01,0]} opacity={.24} scale={24} blur={2.4}/><OrbitControls makeDefault target={[2,0,2]} minDistance={2} maxDistance={30} maxPolarAngle={Math.PI/2.02}/></Canvas><div className="view-help"><b>Visualização 3D sincronizada</b><span>Arraste para orbitar · Scroll para zoom</span></div></div>
+  const project = usePlanStore((state) =>
+    visibleProject3D(activeProject(state)),
+  );
+  const dimensionSettings = usePlanStore((s) => s.dimensionSettings);
+  const inferredPolygons = findClosedWallPolygons(project.walls);
+  const bounds = calculateProjectBounds(project);
+  const quality = usePlanStore((state) => state.graphicsQuality);
+  return (
+    <div className="editor3d">
+      <Canvas
+        shadows={{ type: PCFShadowMap }}
+        dpr={[1, getGraphicsQualityProfile(quality).dpr]}
+        gl={{
+          toneMapping: ACESFilmicToneMapping,
+          toneMappingExposure: getGraphicsQualityProfile(quality).exposure,
+        }}
+        camera={{ position: [7, 8, 9], fov: 46 }}
+      >
+        <color attach="background" args={["#edf0ed"]} />
+        <ArchitecturalLighting bounds={bounds} quality={quality} />
+        <Grid
+          args={[30, 30]}
+          cellSize={0.5}
+          cellColor="#c8d0cc"
+          sectionSize={2.5}
+          sectionColor="#a8b3ae"
+          fadeDistance={28}
+          infiniteGrid
+        />
+        {!project.rooms.length &&
+          inferredPolygons.map((points, index) => (
+            <PolygonFloor key={index} points={points} />
+          ))}
+        {project.rooms.map((room) => (
+          <RoomFloor key={room.id} room={room} />
+        ))}
+        {project.walls.map((w) => (
+          <WallWithOpenings
+            key={w.id}
+            wall={w}
+            visibleWalls={project.walls}
+            openings={(project.openings ?? []).filter((o) => o.wallId === w.id)}
+          />
+        ))}
+        {(project.furniture ?? []).map((item) => (
+          <FurnitureModel key={item.id} item={item} />
+        ))}
+        <Dimensions3D
+          rooms={project.rooms}
+          walls={project.walls}
+          settings={dimensionSettings}
+        />
+        {quality !== "high" &&
+          quality !== "ultra" &&
+          getGraphicsQualityProfile(quality).contactShadows && (
+            <ContactShadows
+              position={[bounds?.centerX ?? 0, 0.003, bounds?.centerY ?? 0]}
+              opacity={quality === "ultra" ? 0.36 : 0.28}
+              scale={Math.max(bounds?.width ?? 5, bounds?.height ?? 5, 4) * 1.3}
+              far={1.25}
+              resolution={quality === "ultra" ? 1024 : 512}
+              blur={3}
+            />
+          )}
+        <OrbitControls
+          makeDefault
+          target={[2, 0, 2]}
+          minDistance={2}
+          maxDistance={30}
+          maxPolarAngle={Math.PI / 2.02}
+        />
+        {(quality === "high" || quality === "ultra") && (
+          <EffectComposer
+            key={quality}
+            multisampling={0}
+            frameBufferType={HalfFloatType}
+            enableNormalPass={false}
+          >
+            <N8AO
+              aoRadius={quality === "ultra" ? 0.5 : 0.35}
+              intensity={quality === "ultra" ? 1.35 : 1.1}
+              distanceFalloff={1}
+              halfRes={quality !== "ultra"}
+              quality={quality === "ultra" ? "ultra" : "high"}
+            />
+            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+            <SMAA />
+          </EffectComposer>
+        )}
+      </Canvas>
+      <div className="view-help">
+        <b>Visualização 3D sincronizada</b>
+        <span>Arraste para orbitar · Scroll para zoom</span>
+      </div>
+    </div>
+  );
 }
