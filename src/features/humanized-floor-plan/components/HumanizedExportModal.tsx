@@ -1,3 +1,4 @@
+import { preloadVariationImages } from "../../furniture/variationImages";
 import { useEffect, useRef, useState } from 'react'
 import { Download, Image, MessageSquarePlus, Save, Trash2, X } from 'lucide-react'
 import type { Project } from '../../../types'
@@ -15,7 +16,7 @@ export default function HumanizedExportModal({project,initial,onClose,onSave}:Pr
   const [settings,setSettings]=useState(()=>cloneSettings(initial)),[format,setFormat]=useState<HumanizedFormat>('png'),[tab,setTab]=useState<'visual'|'content'|'annotations'>('visual'),[exporting,setExporting]=useState(false),[message,setMessage]=useState('')
   const canvasRef=useRef<HTMLCanvasElement>(null),dragged=useRef<string|null>(null)
   const patch=(value:Partial<HumanizedSettings>)=>setSettings(current=>({...current,...value}))
-  useEffect(()=>{const canvas=canvasRef.current;if(!canvas)return;const previewWidth=1100,previewHeight=Math.max(520,Math.min(820,Math.round(previewWidth*settings.height/settings.width)));renderHumanizedFloorPlan(canvas,project,settings,previewWidth,previewHeight)},[project,settings])
+  useEffect(()=>{const canvas=canvasRef.current;if(!canvas)return;const previewWidth=1100,previewHeight=Math.max(520,Math.min(820,Math.round(previewWidth*settings.height/settings.width)));let active=true;renderHumanizedFloorPlan(canvas,project,settings,previewWidth,previewHeight);void preloadVariationImages(project).then(()=>{if(active)renderHumanizedFloorPlan(canvas,project,settings,previewWidth,previewHeight)});return()=>{active=false}},[project,settings])
   useEffect(()=>{const close=(event:KeyboardEvent)=>{if(event.key==='Escape')onClose()};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[onClose])
   const addAnnotation=()=>{const annotation:HumanizedAnnotation={id:crypto.randomUUID(),text:'Novo destaque',x:.25,y:.2,color:'#9f4f31',fontSize:24,opacity:1,showArrow:true};patch({annotations:[...settings.annotations,annotation]});setTab('annotations')}
   const updateAnnotation=(id:string,value:Partial<HumanizedAnnotation>)=>patch({annotations:settings.annotations.map(item=>item.id===id?{...item,...value}:item)})

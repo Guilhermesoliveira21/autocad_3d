@@ -1,3 +1,7 @@
+import { shapeContains, shapeLabel } from "./features/geometry/roomShape";
+import { validArea, areaFromDrag } from "./features/areas/model";
+import type { Area } from "./types";
+import { switchFloor, addFloor, removeFloor, updateFloor, putSlab, putStair, vertical, validateVerticalBackup, type Slab, type Stair, type FloorLevel } from "./features/vertical/model";
 import { create } from "zustand";
 import type { GraphicsQuality } from "./features/editor3d/types";
 import { persist, createJSONStorage } from "zustand/middleware";
@@ -11,6 +15,10 @@ import type {
   FloorFinish,
   FurnitureInstance,
   ManualMeasurement,
+  OffsetMode,
+  OffsetReference,
+  OffsetSettings,
+  OffsetState,
   PlannedFurnitureConfig,
   PlannedFurnitureTemplate,
   Point,
@@ -41,6 +49,9 @@ import {
   type RoomSide,
 } from "./features/movement/planMovement";
 import {
+  calculateWallOffset,
+  cadEdit,
+  type CadRequest,
   replaceWallEndpoint,
   translateWall,
   updateConnectedWalls,
@@ -56,6 +67,7 @@ import {
   getProjectLayers,
   isEntityLocked,
 } from "./features/layers/layerModel";
+import type { DocumentationSettings } from "./features/documentation/model";
 import type { HumanizedSettings } from "./features/humanized-floor-plan/types";
 
 export const DEFAULT_WALL_BASEBOARD: WallBaseboard = {
@@ -112,6 +124,7 @@ const emptyProject = (name = "Projeto sem nome"): Project => ({
   name,
   createdAt: now(),
   updatedAt: now(),
+  areas: [],
   walls: [],
   rooms: [],
   furniture: [],
@@ -125,6 +138,7 @@ const emptyProject = (name = "Projeto sem nome"): Project => ({
 });
 type Snapshot = Pick<
   Project,
+  | "areas"
   | "walls"
   | "rooms"
   | "furniture"
@@ -135,6 +149,8 @@ type Snapshot = Pick<
   | "electricalPaths"
   | "layers"
   | "activeLayerId"
+  | "vertical"
+  | "documentation"
 >;
 export const DEFAULT_DIMENSION_SETTINGS: DimensionSettings = {
   visible: true,
@@ -157,6 +173,22 @@ export const DEFAULT_WALL_SETTINGS: WallSettings = {
   lengthIncrement: 0.05,
   connectedMode: true,
 };
+export const DEFAULT_OFFSET_SETTINGS: OffsetSettings = {
+  distance: 1,
+  mode: "wall",
+  reference: "center",
+  repeat: true,
+  copyOpenings: false,
+};
+
+const emptyOffset = (): OffsetState => ({
+  step: "select-source",
+  sourceWallId: null,
+  preview: null,
+});
+
+export { calculateWallOffset } from "./features/walls/wallGeometry";
+
 export const DEFAULT_GRAPHICS_QUALITY: GraphicsQuality = "balanced";
 
 export function normalizeGraphicsQuality(value: unknown): GraphicsQuality {
@@ -172,6 +204,16 @@ export function normalizeGraphicsQuality(value: unknown): GraphicsQuality {
 }
 
 type Store = {
+  addArea: (a:Point,b:Point) => void;
+  updateArea: (id:string,patch:Partial<Omit<Area,"id">>) => void;
+  removeArea: (id:string) => void;
+  changeFloor: (id:string) => void;
+  createFloor: (name:string,elevation:number,height:number,duplicate:boolean) => void;
+  deleteFloor: (id:string) => void;
+  editFloor: (id:string,patch:Pick<FloorLevel,"name"|"elevation"|"height">) => void;
+  saveSlab: (slab:Slab) => void;
+  saveStair: (stair:Stair) => void;
+  removeVerticalElement: (kind:"slab"|"stair",id:string) => void;
   projects: Project[];
   activeProjectId: string;
   selected: Selection;
@@ -200,11 +242,24 @@ type Store = {
   dimensionSettings: DimensionSettings;
   humanizedSettingsByProject: Record<string, HumanizedSettings>;
   wallSettings: WallSettings;
+  offsetSettings: OffsetSettings;
+  offsetState: OffsetState;
+  setOffsetDistance: (distance: number) => void;
+  setOffsetMode: (mode: OffsetMode) => void;
+  setOffsetReference: (reference: OffsetReference) => void;
+  setOffsetRepeat: (repeat: boolean) => void;
+  setOffsetCopyOpenings: (copyOpenings: boolean) => void;
+  setOffsetSource: (wallId: string) => boolean;
+  setOffsetPreview: (point: Point | null) => void;
+  cancelOffset: () => void;
+  confirmOffset: (point: Point) => boolean;
   history: Snapshot[];
   future: Snapshot[];
   lastSavedAt: string;
   interactionSnapshot: Snapshot | null;
   movementWarning: string;
+  runCad: (request: CadRequest) => string[];
+  pasteCadWalls: (walls: Wall[], delta: Point) => string[];
   setTool: (tool: Tool) => void;
   setSelected: (selected: Selection) => void;
   setSnap: (snap: boolean) => void;
@@ -215,6 +270,7 @@ type Store = {
   setEditor3DTool: (tool: Store["editor3DTool"]) => void;
   setWallPaintBrush: (brush: WallSurfaceMaterial | null) => void;
   updateWallSettings: (patch: Partial<WallSettings>) => void;
+  saveDocumentation: (projectId: string, settings: DocumentationSettings) => void;
   saveHumanizedSettings: (
     projectId: string,
     settings: HumanizedSettings,
@@ -334,6 +390,9 @@ type Store = {
 const initial = emptyProject("Casa dos sonhos");
 const snapshot = (p: Project): Snapshot =>
   structuredClone({
+    areas: p.areas ?? [],
+    vertical: p.vertical,
+    documentation: p.documentation,
     walls: p.walls,
     rooms: p.rooms,
     furniture: p.furniture ?? [],
@@ -366,6 +425,19 @@ export const usePlanStore = create<Store>()(
           };
         });
       return {
+        addArea:(a,b)=>{if(get().interactionSnapshot)return;const area=areaFromDrag(uid(),a,b);if(!validArea(area)){set({movementWarning:"Desenhe uma área com largura e comprimento positivos."});return;}mutate(p=>({...p,areas:[...(p.areas??[]),{...area,name:`Terreno ${(p.areas??[]).length+1}`}]}));set({selected:{type:"area",id:area.id},selectedWallFace:null,tool:"select",movementWarning:""});},
+        updateArea:(id,patch)=>{if(get().interactionSnapshot)return;mutate(p=>{const a=p.areas?.find(a=>a.id===id);if(!a)return p;if(a.locked&&Object.keys(patch).some(k=>!["locked","showBoundary","showDimensions","warnOutside"].includes(k)))return p;const next={...a,...patch,id};if(!validArea(next))return p;return {...p,areas:p.areas?.map(a=>a.id===id?next:a)};});},
+        removeArea:id=>{if(get().interactionSnapshot)return;mutate(p=>{const a=p.areas?.find(a=>a.id===id);return !a||a.locked?p:{...p,areas:p.areas?.filter(a=>a.id!==id)};});if(get().selected?.id===id)set({selected:null});},
+        changeFloor: (id) => {
+          if(get().interactionSnapshot)return;
+          set(s=>({projects:s.projects.map(p=>p.id===s.activeProjectId?switchFloor(p,id):p),selected:null,selectedWallFace:null,tool:"select",offsetState:emptyOffset(),pendingPlannedFurniture:null,floorBrush:null,history:[],future:[],movementWarning:""}));
+        },
+        createFloor: (name,elevation,height,duplicate) => {if(get().interactionSnapshot)return;mutate(p=>addFloor(p,uid(),name,elevation,height,duplicate));set({selected:null,selectedWallFace:null,tool:"select",offsetState:emptyOffset(),pendingPlannedFurniture:null,floorBrush:null});},
+        deleteFloor: (id) => {if(get().interactionSnapshot)return;mutate(p=>removeFloor(p,id));set({selected:null,selectedWallFace:null,tool:"select",offsetState:emptyOffset(),pendingPlannedFurniture:null,floorBrush:null});},
+        editFloor: (id,patch) => {if(!get().interactionSnapshot)mutate(p=>updateFloor(p,id,patch));},
+        saveSlab: (slab) => {if(!get().interactionSnapshot)mutate(p=>putSlab(p,slab));},
+        saveStair: (stair) => {if(!get().interactionSnapshot)mutate(p=>putStair(p,stair));},
+        removeVerticalElement: (kind,id) => {if(!get().interactionSnapshot)mutate(p=>{const v=vertical(p);return {...p,vertical:{...v,slabs:kind==="slab"?v.slabs.filter(s=>s.id!==id):v.slabs,stairs:kind==="stair"?v.stairs.filter(s=>s.id!==id):v.stairs}};});},
         projects: [initial],
         activeProjectId: initial.id,
         selected: null,
@@ -387,14 +459,189 @@ export const usePlanStore = create<Store>()(
         dimensionSettings: DEFAULT_DIMENSION_SETTINGS,
         humanizedSettingsByProject: {},
         wallSettings: DEFAULT_WALL_SETTINGS,
+        offsetSettings: { ...DEFAULT_OFFSET_SETTINGS },
+        offsetState: emptyOffset(),
+        setOffsetDistance: (distance) => {
+          if (!Number.isFinite(distance) || distance <= 0) return;
+          set((s) => ({
+            offsetSettings: { ...s.offsetSettings, distance },
+            offsetState: { ...s.offsetState, preview: null },
+          }));
+        },
+        setOffsetMode: (mode) => {
+          if (mode !== "wall") {
+            set({
+              movementWarning: "Offset de contornos ainda não disponível.",
+            });
+            return;
+          }
+          set((s) => ({
+            offsetSettings: { ...s.offsetSettings, mode },
+            offsetState: emptyOffset(),
+          }));
+        },
+        setOffsetReference: (reference) =>
+          set((s) => ({
+            offsetSettings: { ...s.offsetSettings, reference },
+            offsetState: { ...s.offsetState, preview: null },
+          })),
+        setOffsetRepeat: (repeat) =>
+          set((s) => ({ offsetSettings: { ...s.offsetSettings, repeat } })),
+        setOffsetCopyOpenings: (copyOpenings) =>
+          set((s) => ({
+            offsetSettings: { ...s.offsetSettings, copyOpenings },
+          })),
+        setOffsetSource: (wallId) => {
+          const s = get();
+          const project = s.projects.find((p) => p.id === s.activeProjectId);
+          const wall = project?.walls.find((w) => w.id === wallId);
+          if (s.tool !== "offset" || !project || !wall || s.interactionSnapshot)
+            return false;
+          if (isEntityLocked(project, wall, "walls")) {
+            set({ movementWarning: "A camada da parede está bloqueada." });
+            return false;
+          }
+          set({
+            offsetState: {
+              step: "select-side",
+              sourceWallId: wallId,
+              preview: null,
+            },
+            selected: { type: "wall", id: wallId },
+            selectedWallFace: null,
+            movementWarning: "",
+          });
+          return true;
+        },
+        setOffsetPreview: (point) => {
+          const s = get();
+          if (s.tool !== "offset" || s.offsetState.step !== "select-side")
+            return;
+          const project = s.projects.find((p) => p.id === s.activeProjectId);
+          const wall = project?.walls.find(
+            (w) => w.id === s.offsetState.sourceWallId,
+          );
+          let preview =
+            point && wall
+              ? calculateWallOffset(wall, point, s.offsetSettings)
+              : null;
+          if (preview && project && wall) {
+            const candidate = {
+              ...wall,
+              id: "__offset_preview__",
+              start: preview.start,
+              end: preview.end,
+            };
+            preview = {
+              ...preview,
+              valid:
+                !isEntityLocked(project, wall, "walls") &&
+                !validateWallGeometry(project, candidate),
+            };
+          }
+          set({ offsetState: { ...s.offsetState, preview } });
+        },
+        cancelOffset: () =>
+          set({ offsetState: emptyOffset(), movementWarning: "" }),
+        confirmOffset: (point) => {
+          const s = get();
+          const project = s.projects.find((p) => p.id === s.activeProjectId);
+          const source = project?.walls.find(
+            (w) => w.id === s.offsetState.sourceWallId,
+          );
+          if (
+            s.tool !== "offset" ||
+            s.offsetState.step !== "select-side" ||
+            !project ||
+            !source ||
+            s.interactionSnapshot
+          )
+            return false;
+          if (isEntityLocked(project, source, "walls")) {
+            set({ movementWarning: "A camada da parede está bloqueada." });
+            return false;
+          }
+          const preview = calculateWallOffset(source, point, s.offsetSettings);
+          if (!preview) {
+            set({ movementWarning: "Escolha um lado e uma distância válida." });
+            return false;
+          }
+          const wall: Wall = {
+            ...structuredClone(source),
+            id: uid(),
+            name: `${source.name} — Offset`,
+            start: preview.start,
+            end: preview.end,
+          };
+          const error = validateWallGeometry(project, wall);
+          if (error) {
+            set({ movementWarning: error });
+            return false;
+          }
+          const openings: WallOpening[] = [];
+          if (s.offsetSettings.copyOpenings) {
+            for (const opening of project.openings ?? []) {
+              if (opening.wallId !== source.id) continue;
+              if (
+                isEntityLocked(
+                  project,
+                  opening,
+                  opening.kind === "door" ? "doors" : "windows",
+                )
+              ) {
+                set({
+                  movementWarning: "Uma abertura está em camada bloqueada.",
+                });
+                return false;
+              }
+              openings.push({
+                ...structuredClone(opening),
+                id: uid(),
+                wallId: wall.id,
+              });
+            }
+          }
+          mutate((p) => ({
+            ...p,
+            walls: [...p.walls, wall],
+            openings: [...p.openings, ...openings],
+          }));
+          set({
+            selected: { type: "wall", id: wall.id },
+            selectedWallFace: null,
+            offsetState: s.offsetSettings.repeat
+              ? { step: "select-side", sourceWallId: wall.id, preview: null }
+              : emptyOffset(),
+            movementWarning: "",
+            ...(s.offsetSettings.repeat ? {} : { tool: "select" as const }),
+          });
+          return true;
+        },
         history: [],
         future: [],
         lastSavedAt: now(),
         interactionSnapshot: null,
         movementWarning: "",
+        runCad: (request) => {
+          const s=get(); const project=s.projects.find(p=>p.id===s.activeProjectId);
+          if(!project||s.interactionSnapshot||s.tool!=="cad") return [];
+          try {const result=cadEdit(project,request,uid);mutate(()=>result.project);set({selected:null,movementWarning:""});return result.ids;}
+          catch(error){set({movementWarning:error instanceof Error?error.message:"Operação inválida."});return [];}
+        },
+        pasteCadWalls: (walls,delta) => {
+          const s=get();const project=s.projects.find(p=>p.id===s.activeProjectId);
+          if(!project||s.tool!=="cad"||s.interactionSnapshot||!Number.isFinite(delta.x)||!Number.isFinite(delta.y)||!walls.length||walls.length>500)return [];
+          const copies=walls.map(w=>({...structuredClone(w),id:uid(),name:w.name+" cópia",start:{x:w.start.x+delta.x,y:w.start.y+delta.y},end:{x:w.end.x+delta.x,y:w.end.y+delta.y}}));
+          if(copies.some(w=>isEntityLocked(project,w,"walls")||validateWallGeometry(project,w))){set({movementWarning:"Camada bloqueada ou parede inválida."});return [];}
+          const same=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y)<=0.001;
+          if(copies.some((w,i)=>[...project.walls,...copies.slice(0,i)].some(x=>(same(x.start,w.start)&&same(x.end,w.end))||(same(x.start,w.end)&&same(x.end,w.start))))){set({movementWarning:"A cópia criaria paredes duplicadas."});return [];}
+          mutate(p=>({...p,walls:[...p.walls,...copies]}));set({movementWarning:"",selected:null});return copies.map(w=>w.id);
+        },
         setTool: (tool) =>
           set((state) => ({
             tool,
+            offsetState:
+              tool === state.tool ? state.offsetState : emptyOffset(),
             pendingPlannedFurniture:
               tool === "place-furniture" ? state.pendingPlannedFurniture : null,
             floorBrush: tool === "apply-floor" ? state.floorBrush : null,
@@ -424,6 +671,11 @@ export const usePlanStore = create<Store>()(
           })),
         updateWallSettings: (patch) =>
           set((s) => ({ wallSettings: { ...s.wallSettings, ...patch } })),
+        saveDocumentation: (projectId, settings) =>
+          set((state) => ({
+            projects: state.projects.map((project) => project.id === projectId ? { ...project, documentation: structuredClone(settings), updatedAt: now() } : project),
+            lastSavedAt: now(),
+          })),
         saveHumanizedSettings: (projectId, settings) =>
           set((state) => ({
             humanizedSettingsByProject: {
@@ -526,8 +778,11 @@ export const usePlanStore = create<Store>()(
               );
             if (selection.type === "wall")
               return { ...project, walls: apply(project.walls) };
-            if (selection.type === "room")
+            if (selection.type === "room") {
+              const room = project.rooms.find((r) => r.id === selection.id);
+              if (room && (room.locked || isEntityLocked(project, room, "floors"))) return project;
               return { ...project, rooms: apply(project.rooms) };
+            }
             if (selection.type === "furniture")
               return { ...project, furniture: apply(project.furniture) };
             if (selection.type === "measurement")
@@ -553,7 +808,7 @@ export const usePlanStore = create<Store>()(
             const current = s.projects.find((p) => p.id === s.activeProjectId);
             if (!current) return s;
             const room = current.rooms.find((item) => item.id === roomId);
-            if (room && isEntityLocked(current, room, "floors")) return s;
+            if (!room || room.locked || isEntityLocked(current, room, "floors")) return s;
             const updated = moveRoom(current, roomId, x, y);
             return {
               projects: s.projects.map((p) =>
@@ -566,7 +821,7 @@ export const usePlanStore = create<Store>()(
             const current = s.projects.find((p) => p.id === s.activeProjectId);
             if (!current) return s;
             const room = current.rooms.find((item) => item.id === roomId);
-            if (room && isEntityLocked(current, room, "floors")) return s;
+            if (!room || room.locked || isEntityLocked(current, room, "floors")) return s;
             const updated = resizeRoomSide(current, roomId, side, coordinate);
             return {
               projects: s.projects.map((p) =>
@@ -816,10 +1071,7 @@ export const usePlanStore = create<Store>()(
           if (!config || !project) return;
           const room = project.rooms.find(
               (item) =>
-                x >= item.x &&
-                x <= item.x + item.width &&
-                y >= item.y &&
-                y <= item.y + item.length,
+                shapeContains(item,{x,y}),
             ),
             id = uid();
           mutate((p) => {
@@ -1161,15 +1413,23 @@ export const usePlanStore = create<Store>()(
             walls: p.walls.map((w) => (w.id === wallId ? { ...w, topCap } : w)),
           }));
         },
-        updateRoom: (roomId, patch) =>
+        updateRoom: (roomId, patch) => {
+          if (get().interactionSnapshot) return;
+          const state = get();
+          const project = state.projects.find((p) => p.id === state.activeProjectId);
+          const room = project?.rooms.find((r) => r.id === roomId);
+          if (!project || !room || isEntityLocked(project, room, "floors")) return;
+          const geometryKeys = ["x", "y", "width", "length", "cutouts", "id", "layerId"];
+          if (room.locked && Object.keys(patch).some((key) => geometryKeys.includes(key))) {
+            set({ movementWarning: "Desbloqueie o cômodo para alterar sua geometria." });
+            return;
+          }
           mutate((p) => ({
             ...p,
-            rooms: p.rooms.map((r) =>
-              r.id === roomId && !isEntityLocked(p, r, "floors")
-                ? { ...r, ...patch }
-                : r,
-            ),
-          })),
+            rooms: p.rooms.map((r) => r.id === roomId ? { ...r, ...patch, id: r.id } : r),
+          }));
+          set({ movementWarning: "" });
+        },
         addFurniture: (definitionId, px, py) => {
           const def = getDefinition(definitionId);
           if (!def) return;
@@ -1179,18 +1439,13 @@ export const usePlanStore = create<Store>()(
               get().selected?.type === "room"
                 ? p.rooms.find((r) => r.id === get().selected?.id)
                 : undefined;
-            const x =
-                px ??
-                (selectedRoom ? selectedRoom.x + selectedRoom.width / 2 : 2),
-              y =
-                py ??
-                (selectedRoom ? selectedRoom.y + selectedRoom.length / 2 : 2);
+            const selectedArea = def.category === "Cenários" && get().selected?.type === "area"
+              ? p.areas?.find(a => a.id === get().selected?.id) : undefined;
+            const defaultPoint = selectedRoom ? shapeLabel(selectedRoom) : selectedArea ? shapeLabel(selectedArea) : {x:2,y:2};
+            const x = px ?? defaultPoint.x, y = py ?? defaultPoint.y;
             const room = p.rooms.find(
               (r) =>
-                x >= r.x &&
-                x <= r.x + r.width &&
-                y >= r.y &&
-                y <= r.y + r.length,
+                shapeContains(r,{x,y}),
             );
             createdId = uid();
             const furniture: FurnitureInstance = {
@@ -1213,7 +1468,7 @@ export const usePlanStore = create<Store>()(
               notes: "",
               productUrl: "",
               locked: false,
-              lockAspectRatio: true,
+              lockAspectRatio: def.category !== "Cenários",
               flipX: false,
               flipY: false,
               zIndex: p.furniture.length,
@@ -1242,10 +1497,7 @@ export const usePlanStore = create<Store>()(
                 patch.x !== undefined || patch.y !== undefined
                   ? p.rooms.find(
                       (r) =>
-                        x >= r.x &&
-                        x <= r.x + r.width &&
-                        y >= r.y &&
-                        y <= r.y + r.length,
+                        shapeContains(r,{x,y}),
                     )
                   : undefined;
               return {
@@ -1542,10 +1794,7 @@ export const usePlanStore = create<Store>()(
             };
           const room = project.rooms.find(
             (r) =>
-              world.x >= r.x &&
-              world.x <= r.x + r.width &&
-              world.y >= r.y &&
-              world.y <= r.y + r.length,
+              shapeContains(r,world),
           );
           const id = uid(),
             created: ElectricalPoint = {
@@ -1649,6 +1898,15 @@ export const usePlanStore = create<Store>()(
         removeSelected: () => {
           const sel = get().selected;
           if (!sel) return;
+          if(sel.type==="area"){get().removeArea(sel.id);return;}
+          if (sel.type === "room") {
+            const project = get().projects.find((p) => p.id === get().activeProjectId);
+            const room = project?.rooms.find((r) => r.id === sel.id);
+            if (project && room && (room.locked || isEntityLocked(project, room, "floors"))) {
+              set({ movementWarning: "Desbloqueie o cômodo antes de excluí-lo." });
+              return;
+            }
+          }
           mutate((p) =>
             sel.type === "wall"
               ? {
@@ -1703,6 +1961,7 @@ export const usePlanStore = create<Store>()(
           if (!sel) return;
           let newSelection: Selection = null;
           mutate((p) => {
+            if(sel.type==="area"){const a=p.areas?.find(a=>a.id===sel.id);if(!a||a.locked)return p;const copy={...structuredClone(a),id:uid(),name:a.name+" cópia",x:a.x+.3,y:a.y+.3};newSelection={type:"area",id:copy.id};return {...p,areas:[...(p.areas??[]),copy]};}
             if (sel.type === "electrical") {
               const src = (p.electricalPoints ?? []).find(
                 (point) => point.id === sel.id,
@@ -1754,7 +2013,8 @@ export const usePlanStore = create<Store>()(
                     rooms: [
                       ...p.rooms,
                       {
-                        ...src,
+                        ...structuredClone(src),
+                        locked: false,
                         id: uid(),
                         name: `${src.name} cópia`,
                         x: src.x + 0.3,
@@ -1788,6 +2048,7 @@ export const usePlanStore = create<Store>()(
           const p = s.projects.find((p) => p.id === s.activeProjectId),
             sel = s.selected;
           if (!p || !sel) return;
+          if(sel.type==="area"){const a=p.areas?.find(a=>a.id===sel.id);if(a&&!a.locked)s.updateArea(a.id,{x:a.x+dx,y:a.y+dy});return;}
           if (sel.type === "electrical") {
             const point = (p.electricalPoints ?? []).find(
                 (item) => item.id === sel.id,
@@ -1847,6 +2108,7 @@ export const usePlanStore = create<Store>()(
               history: s.history.slice(0, -1),
               future: [snapshot(current), ...s.future],
               selected: null,
+              offsetState: emptyOffset(),
             };
           }),
         redo: () =>
@@ -1863,6 +2125,7 @@ export const usePlanStore = create<Store>()(
               history: [...s.history, snapshot(current)],
               future: s.future.slice(1),
               selected: null,
+              offsetState: emptyOffset(),
             };
           }),
         newProject: () =>
@@ -1872,12 +2135,19 @@ export const usePlanStore = create<Store>()(
               projects: [...s.projects, p],
               activeProjectId: p.id,
               selected: null,
+              offsetState: emptyOffset(),
               history: [],
               future: [],
             };
           }),
         openProject: (activeProjectId) =>
-          set({ activeProjectId, selected: null, history: [], future: [] }),
+          set({
+            activeProjectId,
+            selected: null,
+            history: [],
+            future: [],
+            offsetState: emptyOffset(),
+          }),
         renameProject: (name) =>
           set((s) => ({
             projects: s.projects.map((p) =>
@@ -1890,11 +2160,13 @@ export const usePlanStore = create<Store>()(
             const projects = s.projects.filter((p) => p.id !== projectId);
             return {
               projects,
+              history: [], future: [],
               activeProjectId:
                 s.activeProjectId === projectId
                   ? projects[0].id
                   : s.activeProjectId,
               selected: null,
+              offsetState: emptyOffset(),
             };
           }),
         duplicateProject: (projectId) =>
@@ -1911,10 +2183,14 @@ export const usePlanStore = create<Store>()(
             return {
               projects: [...s.projects, copy],
               activeProjectId: copy.id,
+              history: [], future: [],
               selected: null,
+              offsetState: emptyOffset(),
             };
           }),
-        importProject: (project) =>
+        importProject: (project) => {
+          validateVerticalBackup(project);
+          if(project.areas!==undefined&&(!Array.isArray(project.areas)||!project.areas.every(validArea)||new Set(project.areas.map(a=>a.id)).size!==project.areas.length))throw Error("Áreas inválidas no backup.");
           set((s) => {
             const p = {
               ...project,
@@ -1935,14 +2211,18 @@ export const usePlanStore = create<Store>()(
             return {
               projects: [...s.projects, p],
               activeProjectId: p.id,
+              history: [], future: [],
               selected: null,
+              offsetState: emptyOffset(),
             };
-          }),
+          });
+        },
         addProject: (project) =>
           set((s) => ({
             projects: [...s.projects, structuredClone(project)],
             activeProjectId: project.id,
             selected: null,
+            offsetState: emptyOffset(),
             history: [],
             future: [],
           })),
@@ -2010,6 +2290,8 @@ export const usePlanStore = create<Store>()(
           ...current,
           ...saved,
           graphicsQuality: normalizeGraphicsQuality(saved?.graphicsQuality),
+          offsetSettings: { ...DEFAULT_OFFSET_SETTINGS },
+          offsetState: emptyOffset(),
         };
       },
       partialize: (state) => ({

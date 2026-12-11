@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 
 import type { Point, Wall, WallSettings } from "../../types";
+import { usePlanStore } from "../../store";
+import { isEntityVisible } from "../layers/layerModel";
 
 import {
   calculateWallAngle,
@@ -327,6 +329,9 @@ function resolveStartPoint(
     };
   }
 
+  if (settings.osnap === false) return {point:normalizePoint(point),type:"none"};
+  const midpoint=walls.map(w=>({x:(w.start.x+w.end.x)/2,y:(w.start.y+w.end.y)/2})).find(m=>distance(m,point)<=DRAWING_CONFIG.connectionTolerance);
+  if(midpoint)return {point:normalizePoint(midpoint),type:"segment"};
   const connection = nearestConnection(point, walls);
 
   if (connection) {
@@ -371,9 +376,22 @@ function resolveEndPoint(
     };
   }
 
+  if(settings.ortho) {
+    const dx=point.x-start.x,dy=point.y-start.y;
+    const target=Math.abs(dx)>=Math.abs(dy)?{x:point.x,y:start.y}:{x:start.x,y:point.y};
+    return {point:normalizePoint(target),type:"angle"};
+  }
+  if(settings.osnap!==false && settings.connectedMode){
+    for(const w of walls){
+      const midpoint={x:(w.start.x+w.end.x)/2,y:(w.start.y+w.end.y)/2};
+      if(distance(point,midpoint)<=DRAWING_CONFIG.connectionTolerance)return {point:normalizePoint(midpoint),type:"segment"};
+      const foot=projectPointToSegment(start,w.start,w.end);
+      if(foot&&foot.offset>0&&foot.offset<1&&distance(point,foot.point)<=DRAWING_CONFIG.connectionTolerance)return {point:normalizePoint(foot.point),type:"segment"};
+    }
+  }
   /* Conexão com extremidades */
 
-  if (settings.connectedMode) {
+  if (settings.connectedMode && settings.osnap !== false) {
     const connection = nearestConnection(point, walls);
 
     if (connection) {
@@ -397,7 +415,7 @@ function resolveEndPoint(
 
   /* Interseções e conexões em T */
 
-  if (settings.connectedMode) {
+  if (settings.connectedMode && settings.osnap !== false) {
     const intersection = findIntersectionSnap(start, target, walls);
 
     if (intersection) {
@@ -424,7 +442,7 @@ function resolveEndPoint(
 
   /* Alinhamento livre com outras paredes */
 
-  if (settings.connectedMode && !settings.snapEnabled && !modifiers.shiftKey) {
+  if (settings.connectedMode && settings.osnap !== false && !settings.snapEnabled && !modifiers.shiftKey) {
     const aligned = findAlignmentSnap(target, walls);
 
     if (!samePoint(aligned, target)) {
@@ -462,6 +480,80 @@ export function useWallDrawing({
   const [snapPoint, setSnapPoint] = useState<Point | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+
+  /* CAD OFFSET — shared state lives in the existing store. */
+  const offsetState = usePlanStore((state) => state.offsetState);
+  const offsetSettings = usePlanStore((state) => state.offsetSettings);
+
+  const offsetClick = useCallback(
+    (point: Point, hitTolerance = 0.12): boolean => {
+      if (!isValidPoint(point)) return false;
+      const state = usePlanStore.getState();
+      if (state.tool !== "offset" || state.interactionSnapshot) return false;
+      const project = state.projects.find(
+        (p) => p.id === state.activeProjectId,
+      );
+      if (!project) return false;
+
+      if (state.offsetState.step === "select-side") {
+        const source = project.walls.find(
+          (w) => w.id === state.offsetState.sourceWallId,
+        );
+        if (!source || !isEntityVisible(project, source, "walls", "2d")) {
+          state.cancelOffset();
+          return false;
+        }
+        return state.confirmOffset(point);
+      }
+
+      const tolerance = Number.isFinite(hitTolerance)
+        ? Math.max(0, hitTolerance)
+        : 0.12;
+      let nearest: Wall | undefined;
+      let bestDistance = Infinity;
+      for (const wall of project.walls) {
+        if (!isEntityVisible(project, wall, "walls", "2d")) continue;
+        if (!Number.isFinite(wall.thickness) || wall.thickness <= 0) continue;
+        const projection = projectPointToSegment(point, wall.start, wall.end);
+        if (!projection || !Number.isFinite(projection.distance)) continue;
+        if (
+          projection.distance <= wall.thickness / 2 + tolerance &&
+          projection.distance < bestDistance
+        ) {
+          nearest = wall;
+          bestDistance = projection.distance;
+        }
+      }
+      return nearest ? state.setOffsetSource(nearest.id) : false;
+    },
+    [],
+  );
+
+  const offsetUpdate = useCallback((point: Point | null) => {
+    const state = usePlanStore.getState();
+    if (state.tool !== "offset" || state.offsetState.step !== "select-side")
+      return;
+    const project = state.projects.find((p) => p.id === state.activeProjectId);
+    const source = project?.walls.find(
+      (w) => w.id === state.offsetState.sourceWallId,
+    );
+    if (
+      !project ||
+      !source ||
+      !isEntityVisible(project, source, "walls", "2d")
+    ) {
+      state.cancelOffset();
+      return;
+    }
+    state.setOffsetPreview(point && isValidPoint(point) ? point : null);
+  }, []);
+
+  const offsetCancel = useCallback(() => {
+    const state = usePlanStore.getState();
+    if (state.tool !== "offset") return;
+    state.cancelOffset();
+    state.setTool("select");
+  }, []);
 
   /* =======================================
      COMMIT SEGMENT
@@ -750,5 +842,11 @@ export function useWallDrawing({
     setLength,
 
     setAngle,
+
+    offsetState,
+    offsetSettings,
+    offsetClick,
+    offsetUpdate,
+    offsetCancel,
   };
 }

@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { shapeArea, shapeEdges, shapeLabel, shapePieces, addShapeCut, shapeContains } from "./features/geometry/roomShape";
+import { vertical, stairSteps, stepOutline, openingsFor, floorContent, type VerticalPlacement } from "./features/vertical/model";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Stage, Layer, Group, Line, Rect, Text } from "react-konva";
 import type Konva from "konva";
 import {
@@ -33,6 +35,9 @@ import { WallMetricEditor } from "./features/walls/WallMetricEditor";
 import { WallConnectionIndicator } from "./features/walls/WallConnectionIndicator";
 import { WallPolygonRooms } from "./features/walls/WallPolygonRooms";
 import {
+  cadEdit,
+  type CadOperation,
+  projectPointToSegment,
   calculateWallAngle,
   calculateWallLength,
   nearestConnection,
@@ -56,9 +61,11 @@ import { getFloorDefinition } from "./features/floors/floorCatalog";
 import {
   defaultFurnitureLayer,
   isEntityVisible,
+  isEntityLocked,
 } from "./features/layers/layerModel";
 import {
   calculateProjectBounds,
+  createBounds,
   fitProjectToViewport,
 } from "./features/geometry/projectBounds";
 
@@ -66,16 +73,23 @@ const PPM = 80;
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 
 export function Editor2D({
-  electricalOnly = false,
+  electricalOnly = false, showBelow=false, verticalPlacement=null,onVerticalPlace,onVerticalCancel,onQuickStart,
 }: {
-  electricalOnly?: boolean;
+  onQuickStart?:(action:"area"|"wall"|"room"|"import"|"floors"|"templates")=>void;
+  electricalOnly?: boolean; showBelow?:boolean; verticalPlacement?:VerticalPlacement|null; onVerticalPlace?:(p:Point)=>void; onVerticalCancel?:()=>void;
 }) {
   const wrap = useRef<HTMLDivElement>(null),
     stageRef = useRef<Konva.Stage>(null),
     wallLengthInputRef = useRef<HTMLInputElement>(null);
   const project = usePlanStore(activeProject);
+  const building=vertical(project);
+  const lower=building.levels.filter(l=>l.elevation<(building.levels.find(t=>t.id===building.activeId)?.elevation??0)).at(-1);
   const {
     tool,
+    setOffsetDistance,
+    setOffsetReference,
+    setOffsetRepeat,
+    setOffsetCopyOpenings,
     snap,
     gridSize,
     selected,
@@ -134,9 +148,15 @@ export function Editor2D({
   } | null>(null);
   const dimensions = dimensionSettings ?? DEFAULT_DIMENSION_SETTINGS;
   const fittedProjectId = useRef<string | null>(null);
+  const viewBounds=useMemo(()=>{
+    const active=calculateProjectBounds(project),v=vertical(project);const base=lower&&showBelow?calculateProjectBounds(floorContent(project,lower.id)):null;
+    const points:Point[]=[...v.slabs.filter(s=>s.floorId===v.activeId).flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.length}]),...v.stairs.filter(s=>s.from===v.activeId||s.to===v.activeId).flatMap(s=>stairSteps(v,s).flatMap(t=>stepOutline(s,t)))];
+    for(const b of [active,base])if(b)points.push({x:b.minX,y:b.minY},{x:b.maxX,y:b.maxY});
+    return points.length?createBounds(Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))):null;
+  },[project,lower,showBelow]);
   const fitView = useCallback(
     (targetScale?: number) => {
-      const bounds = calculateProjectBounds(project);
+      const bounds = viewBounds;
       if (!bounds || size.width < 2 || size.height < 2) return;
       if (targetScale) {
         setScale(targetScale);
@@ -150,7 +170,7 @@ export function Editor2D({
       setScale(view.scale);
       setPos({ x: view.x, y: view.y });
     },
-    [project, size],
+    [viewBounds, size],
   );
   const visibleWalls = project.walls.filter((item) =>
     isEntityVisible(project, item, "walls", "2d"),
@@ -196,6 +216,102 @@ export function Editor2D({
     settings: wallSettings,
     addWall,
   });
+  const offsetActive = tool === "offset" && !electricalOnly;
+  const cadActive = tool === "cad" && !electricalOnly;
+  const [cadIds,setCadIds] = useState<string[]>([]);
+  const [cadOp,setCadOp] = useState<CadOperation>("trim");
+  const [cadPoints,setCadPoints] = useState<Point[]>([]);
+  const [cadPicking,setCadPicking] = useState(false);
+  const [cadDistance,setCadDistance] = useState("1");
+  const [cadCount,setCadCount] = useState("3");
+  const [cadRows,setCadRows] = useState("2");
+  const [cadAngle,setCadAngle] = useState("360");
+  const [cadCommand,setCadCommand] = useState("");
+  const [cadLog,setCadLog] = useState<string[]>([]);
+  const [cadBox,setCadBox] = useState<{start:Point;end:Point}|null>(null);
+  const clipboard=useRef<{projectId:string;walls:Wall[]}|null>(null);
+  const cadStart=useRef<Point|null>(null);
+  const cadDrag=useRef(false);
+  const cadAllowed=visibleWalls.filter(w=>!isEntityLocked(project,w,"walls"));
+  const cadSelected=cadAllowed.filter(w=>cadIds.includes(w.id));
+  const neededPoints=({trim:1,extend:0,join:0,break:1,mirror:2,array:2,"rect-array":2,"polar-array":1,chamfer:0,fillet:0} as const)[cadOp];
+  const cadNumber=(v:string)=>v.trim()?Number(v.replace(",",".")):NaN;
+  const selectCadOp=(op:CadOperation)=>{setCadOp(op);setCadPoints([]);setCadPicking(false);};
+  const logCad=(message:string)=>setCadLog(old=>[...old.slice(-5),message]);
+  const cadRequest={operation:cadOp,ids:cadIds.filter(id=>cadAllowed.some(w=>w.id===id)),points:cadPoints,distance:cadNumber(cadDistance),count:cadNumber(cadCount),rows:cadNumber(cadRows),angle:cadNumber(cadAngle)};
+  let cadPreviewWalls: Wall[]=[];
+  let cadPreviewError="";
+  if(cadActive&&cadRequest.ids.length&&cadPoints.length>=neededPoints){try{let index=0;const result=cadEdit(project,cadRequest,()=>`__cad_preview_${++index}`);cadPreviewWalls=result.project.walls.filter(w=>result.ids.includes(w.id));}catch(error){cadPreviewError=error instanceof Error?error.message:"Operação inválida.";}}
+  const applyCad=()=>{
+    const ids=usePlanStore.getState().runCad(cadRequest);
+    if(ids.length){setCadIds(ids);setCadPoints([]);setCadPicking(false);logCad(cadOp+": concluído");}
+  };
+  const copyCad=()=>{
+    if(!cadSelected.length)return;
+    if(cadSelected.some(w=>project.openings.some(o=>o.wallId===w.id)||project.electricalPoints.some(o=>o.wallId===w.id))){logCad("Cópia de paredes com vínculos ainda não suportada.");return;}
+    clipboard.current={projectId:project.id,walls:structuredClone(cadSelected)};logCad(cadSelected.length+" parede(s) copiadas.");
+  };
+  const pasteCad=()=>{
+    const saved=clipboard.current;if(!saved||saved.projectId!==project.id){logCad("Copie paredes deste projeto primeiro.");return;}
+    const first=saved.walls[0].start;
+    const ids=usePlanStore.getState().pasteCadWalls(saved.walls,{x:pointer.x-first.x,y:pointer.y-first.y});
+    if(ids.length){setCadIds(ids);logCad(ids.length+" parede(s) coladas.");}
+  };
+  useEffect(()=>{setCadIds([]);setCadPoints([]);setCadPicking(false);setCadBox(null);cadStart.current=null;},[project.id,cadActive]);
+  useEffect(()=>{
+    if(!cadActive)return;
+    const keydown=(e:KeyboardEvent)=>{
+      const target=e.target;if(target instanceof HTMLElement&&(target.isContentEditable||target.closest("input,textarea,select,[role=textbox]")))return;
+      if(!(e.ctrlKey||e.metaKey)||e.altKey||e.repeat)return;
+      const key=e.key.toLowerCase();
+      if(!["a","c","v"].includes(key))return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(key==="a")setCadIds(cadAllowed.map(w=>w.id));else if(key==="c")copyCad();else pasteCad();
+    };
+    window.addEventListener("keydown",keydown,true);return()=>window.removeEventListener("keydown",keydown,true);
+  });
+  const commandMap:Record<string,CadOperation>={TR:"trim",TRIM:"trim",EX:"extend",EXTEND:"extend",J:"join",JOIN:"join",BR:"break",BREAK:"break",MI:"mirror",MIRROR:"mirror",AR:"array",ARRAY:"array",RECT:"rect-array",POLAR:"polar-array",CHA:"chamfer",CHAMFER:"chamfer",F:"fillet",FILLET:"fillet"};
+  const submitCadCommand=(raw=cadCommand)=>{const cmd=raw.trim().toUpperCase();setCadCommand("");if(commandMap[cmd]){usePlanStore.getState().setTool("cad");selectCadOp(commandMap[cmd]);logCad(cmd+" — selecione as paredes.");}else if(cmd==="OSNAP"||cmd==="ORTHO"){usePlanStore.getState().updateWallSettings(cmd==="OSNAP"?{osnap:wallSettings.osnap===false}:{ortho:!wallSettings.ortho});}else if(cmd==="O"||cmd==="OFFSET")usePlanStore.getState().setTool("offset");else if(cmd==="COPY"||cmd==="PASTE"){if(!cadActive){usePlanStore.getState().setTool("cad");logCad("Selecione paredes no CAD antes de copiar ou colar.");}else if(cmd==="COPY")copyCad();else pasteCad();}else if(cmd)logCad("Comando não reconhecido: "+cmd);};
+
+  useEffect(()=>{const run=(e:Event)=>{const cmd=(e as CustomEvent<unknown>).detail;if(typeof cmd!=="string"||electricalOnly||verticalPlacement||usePlanStore.getState().interactionSnapshot)return;submitCadCommand(cmd);};window.addEventListener("arqplan:cad-command",run);return()=>window.removeEventListener("arqplan:cad-command",run);});
+
+  const {
+    offsetState,
+    offsetSettings,
+    offsetClick,
+    offsetUpdate,
+    offsetCancel,
+  } = wallDrawing;
+  const [offsetDistanceText, setOffsetDistanceText] = useState(
+    String(offsetSettings.distance),
+  );
+  const offsetDistanceValid =
+    offsetDistanceText.trim() !== "" &&
+    Number.isFinite(Number(offsetDistanceText.replace(",", "."))) &&
+    Number(offsetDistanceText.replace(",", ".")) > 0;
+  const offsetSource = offsetActive
+    ? visibleWalls.find((wall) => wall.id === offsetState.sourceWallId)
+    : undefined;
+  const offsetPreview =
+    offsetSource &&
+    offsetDistanceValid &&
+    offsetState.preview?.sourceWallId === offsetSource.id
+      ? offsetState.preview
+      : null;
+
+  useEffect(() => {
+    if (!offsetActive) return;
+    setOffsetDistanceText(
+      String(usePlanStore.getState().offsetSettings.distance),
+    );
+    setDraft(null);
+    setDimensionEdit(null);
+    setWallMetricEdit(null);
+    setOpeningPreview(null);
+    setElectricalPreview(null);
+    setFloorHoverRoomId(null);
+  }, [offsetActive, project.id]);
+
   const wallDrawingActive = wallDrawing.active,
     confirmWallDrawing = wallDrawing.confirm,
     cancelWallDrawing = wallDrawing.cancel;
@@ -242,12 +358,12 @@ export function Editor2D({
       fittedProjectId.current === project.id ||
       size.width < 2 ||
       size.height < 2 ||
-      !calculateProjectBounds(project)
+      !viewBounds
     )
       return;
     fittedProjectId.current = project.id;
     fitView();
-  }, [fitView, project, size.width, size.height]);
+  }, [fitView, project, size.width, size.height,viewBounds]);
   const meterPoint = (disableGrid = false) => {
     const p = stageRef.current?.getPointerPosition() ?? { x: 0, y: 0 };
     let x = (p.x - pos.x) / scale / PPM,
@@ -259,15 +375,30 @@ export function Editor2D({
     }
     return { x, y };
   };
+  useEffect(()=>{setDraft(null);},[tool,project.id,building.activeId]);
   const onDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if(e.evt.button===2)return;
+    if(verticalPlacement){if(e.evt.button===0)onVerticalPlace?.(meterPoint());return;}
+    if(tool === "cad"){
+      if(!cadActive||e.evt.button!==0)return;
+      const point=meterPoint(true);
+      if(cadPicking){const points=[...cadPoints,point];setCadPoints(points);if(points.length>=neededPoints)setCadPicking(false);return;}
+      if(e.evt.shiftKey){cadStart.current=point;cadDrag.current=false;setCadBox({start:point,end:point});return;}
+      const nearest=cadAllowed.map(w=>({w,d:projectPointToSegment(point,w.start,w.end).distance})).filter(x=>x.d<=x.w.thickness/2+8/(PPM*scale)).sort((a,b)=>a.d-b.d)[0];
+      if(nearest)setCadIds(old=>old.includes(nearest.w.id)?old.filter(id=>id!==nearest.w.id):[...old,nearest.w.id]);
+      return;
+    }
+    if (tool === "offset") {
+      if (offsetActive && e.evt.button === 0 && offsetDistanceValid) {
+        offsetClick(meterPoint(true), 8 / (PPM * scale));
+      }
+      return;
+    }
     if (tool === "apply-floor") {
       const point = meterPoint(true),
         room = project.rooms.find(
           (item) =>
-            point.x >= item.x &&
-            point.x <= item.x + item.width &&
-            point.y >= item.y &&
-            point.y <= item.y + item.length,
+            shapeContains(item,point),
         );
       if (room && floorBrush) applyFloorToRoom(room.id);
       return;
@@ -291,15 +422,18 @@ export function Editor2D({
   const onMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
     const stagePoint = stageRef.current?.getPointerPosition() ?? { x: 0, y: 0 };
     setScreenPointer(stagePoint);
-    const p = meterPoint(tool === "wall");
+    const p = meterPoint(tool === "wall" || tool === "offset" || tool === "cad");
     setPointer(p);
+    if(verticalPlacement)return;
+    if(tool==="cad") {if(cadStart.current){if(distance(cadStart.current,p)>4/(PPM*scale))cadDrag.current=true;setCadBox({start:cadStart.current,end:p});}return;}
+    if (tool === "offset") {
+      if (offsetActive) offsetUpdate(offsetDistanceValid ? p : null);
+      return;
+    }
     if (tool === "apply-floor" || tool === "place-furniture") {
       const room = project.rooms.find(
         (item) =>
-          p.x >= item.x &&
-          p.x <= item.x + item.width &&
-          p.y >= item.y &&
-          p.y <= item.y + item.length,
+          shapeContains(item,p),
       );
       setFloorHoverRoomId(room?.id ?? null);
     } else if (floorHoverRoomId) setFloorHoverRoomId(null);
@@ -307,6 +441,11 @@ export function Editor2D({
     if (draft) setDraft({ ...draft, end: p });
   };
   const onUp = () => {
+    if(verticalPlacement)return;
+    if(tool==="cad"){
+      if(cadStart.current){const a=cadStart.current,b=meterPoint(true);if(cadDrag.current){const inside=(p:Point)=>p.x>=Math.min(a.x,b.x)&&p.x<=Math.max(a.x,b.x)&&p.y>=Math.min(a.y,b.y)&&p.y<=Math.max(a.y,b.y);setCadIds(old=>[...new Set([...old,...cadAllowed.filter(w=>inside(w.start)&&inside(w.end)).map(w=>w.id)])]);}else{const nearest=cadAllowed.map(w=>({w,d:projectPointToSegment(b,w.start,w.end).distance})).filter(x=>x.d<=x.w.thickness/2+8/(PPM*scale)).sort((x,y)=>x.d-y.d)[0];if(nearest)setCadIds(old=>old.includes(nearest.w.id)?old.filter(id=>id!==nearest.w.id):[...old,nearest.w.id]);}cadStart.current=null;setCadBox(null);}return;
+    }
+    if (tool === "offset") return;
     if (tool === "wall") {
       const input = wallLengthInputRef.current;
       if (input) {
@@ -316,6 +455,17 @@ export function Editor2D({
       return;
     }
     if (!draft) return;
+    if(tool==="area"||tool==="area-cut"){
+      const state=usePlanStore.getState();const end=meterPoint();
+      if(tool==="area")state.addArea(draft.start,end);
+      else {const a=project.areas?.find(a=>selected?.type==="area"&&selected.id===a.id);try{if(!a||a.locked)throw Error("Selecione uma área desbloqueada.");state.updateArea(a.id,{cutouts:addShapeCut(a,draft.start,end)});state.setTool("select");}catch(error){usePlanStore.setState({movementWarning:error instanceof Error?error.message:"Recorte inválido."});}}
+      setDraft(null);return;
+    }
+    if(tool==="room-cut"){
+      const r=project.rooms.find(r=>selected?.type==="room"&&selected.id===r.id);
+      try{if(!r||r.locked||isEntityLocked(project,r,"floors"))throw Error("Selecione um cômodo desbloqueado.");updateRoom(r.id,{cutouts:addShapeCut(r,draft.start,meterPoint())});usePlanStore.getState().setTool("select");}catch(error){usePlanStore.setState({movementWarning:error instanceof Error?error.message:"Recorte inválido."});}
+      setDraft(null);return;
+    }
     if (distance(draft.start, draft.end) > 0.15) {
       if (tool === "room")
         addRoom({
@@ -373,6 +523,7 @@ export function Editor2D({
   }
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    if (verticalPlacement || tool === "offset" || tool === "cad" || tool === "room-cut" || tool === "area" || tool === "area-cut") return;
     const definitionId = e.dataTransfer.getData(
       "application/x-arqplan-furniture",
     );
@@ -405,10 +556,7 @@ export function Editor2D({
       const floor = getFloorDefinition(floorId),
         room = project.rooms.find(
           (item) =>
-            x >= item.x &&
-            x <= item.x + item.width &&
-            y >= item.y &&
-            y <= item.y + item.length,
+            shapeContains(item,{x,y}),
         );
       if (floor && room) applyFloorToRoom(room.id, floor);
     } else if (openingId) {
@@ -427,6 +575,11 @@ export function Editor2D({
     setFloorHoverRoomId(null);
   };
   const onCanvasDragOver = (e: React.DragEvent) => {
+    if (verticalPlacement || tool === "offset" || tool === "cad" || tool === "room-cut" || tool === "area" || tool === "area-cut") {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "none";
+      return;
+    }
     const furniture = e.dataTransfer.types.includes(
         "application/x-arqplan-furniture",
       ),
@@ -457,10 +610,7 @@ export function Editor2D({
     if (planned || floor) {
       const room = project.rooms.find(
         (item) =>
-          point.x >= item.x &&
-          point.x <= item.x + item.width &&
-          point.y >= item.y &&
-          point.y <= item.y + item.length,
+          shapeContains(item,point),
       );
       setFloorHoverRoomId(room?.id ?? null);
       e.dataTransfer.dropEffect = room ? "copy" : "none";
@@ -548,7 +698,7 @@ export function Editor2D({
         scaleY={scale}
         x={pos.x}
         y={pos.y}
-        draggable={tool === "pan"}
+        draggable={!verticalPlacement&&tool === "pan"}
         onDragEnd={(e) => {
           if (e.target !== stageRef.current) return;
           setPos({ x: e.target.x(), y: e.target.y() });
@@ -556,10 +706,23 @@ export function Editor2D({
         onMouseDown={onDown}
         onMouseMove={onMove}
         onMouseUp={onUp}
+        onMouseLeave={() => {
+          if (offsetActive) offsetUpdate(null);
+          if(cadActive){cadStart.current=null;setCadBox(null);}if(["room-cut","area","area-cut"].includes(tool))setDraft(null);
+        }}
         onWheel={onWheel}
       >
         <Layer listening={false}>{grid}</Layer>
-        <Layer>
+        {!electricalOnly&&<Layer listening={tool==="select"&&!verticalPlacement}>
+          {(project.areas??[]).map(a=>{const chosen=selected?.type==="area"&&selected.id===a.id;const label=shapeLabel(a);return <Group key={a.id} onClick={e=>{if(tool!=="select")return;e.cancelBubble=true;setSelected({type:"area",id:a.id});}}>
+            {shapePieces(a).map((r,i)=><Rect key={i} x={r.x*PPM} y={r.y*PPM} width={r.width*PPM} height={r.length*PPM} fill={a.kind==="garden"?"#86ad6740":"#a8c9a440"}/>)}
+            {(a.showBoundary||chosen)&&shapeEdges(a).map((edge,i)=><Line key={i} points={[edge.a.x*PPM,edge.a.y*PPM,edge.b.x*PPM,edge.b.y*PPM]} stroke={chosen?"#2979ff":"#52805c"} strokeWidth={2/scale} dash={[7/scale,4/scale]} hitStrokeWidth={12/scale}/>)}
+            <Text x={label.x*PPM-100/scale} y={label.y*PPM-12/scale} width={200/scale} align="center" fontSize={12/scale} fill="#365d43" text={`${a.name} · ${shapeArea(a).toFixed(2)} m²`} listening={false}/>
+            {a.showDimensions&&<><Text x={a.x*PPM} y={a.y*PPM-18/scale} width={a.width*PPM} align="center" fontSize={11/scale} fill="#365d43" text={`${a.width.toFixed(2)} m`} listening={false}/><Text x={a.x*PPM-18/scale} y={(a.y+a.length/2)*PPM} rotation={-90} fontSize={11/scale} fill="#365d43" text={`${a.length.toFixed(2)} m`} listening={false}/></>}
+          </Group>})}
+        </Layer>}
+
+        <Layer listening={!verticalPlacement&&tool !== "offset" && tool !== "cad" && tool !== "room-cut" && tool !== "area" && tool !== "area-cut"}>
           {!electricalOnly &&
             visibleRooms.map((room) => (
               <MovableRoomElement
@@ -567,7 +730,8 @@ export function Editor2D({
                 room={room}
                 scale={scale}
                 settings={visibleDimensionSettings}
-                onDimensionEdit={(target, side, position) =>
+                onDimensionEdit={(target, side, position) => {
+                  if (target.locked || isEntityLocked(project, target, "floors")) return;
                   setDimensionEdit({
                     roomId: target.id,
                     side,
@@ -576,8 +740,8 @@ export function Editor2D({
                       side === "top" || side === "bottom"
                         ? target.width
                         : target.length,
-                  })
-                }
+                  });
+                }}
               />
             ))}
           {floorHoverRoomId &&
@@ -703,7 +867,7 @@ export function Editor2D({
           })}
           {!electricalOnly &&
             [...visibleFurniture]
-              .sort((a, b) => a.zIndex - b.zIndex)
+              .sort((a, b) => Number(b.definitionId.startsWith("scene-grass"))-Number(a.definitionId.startsWith("scene-grass")) || a.zIndex - b.zIndex)
               .map((item) => <Furniture2D key={item.id} item={item} />)}
           {!electricalOnly && (
             <MeasurementTool
@@ -716,17 +880,18 @@ export function Editor2D({
               onSelect={(id) => setSelected({ type: "measurement", id })}
             />
           )}
-          {wallDrawing.start && wallDrawing.end && (
+          {tool === "wall" && wallDrawing.start && wallDrawing.end && (
             <WallPreview
               start={wallDrawing.start}
               end={wallDrawing.end}
               scale={scale}
             />
           )}
-          {connectionPoint && (
+          {tool === "wall" && connectionPoint && (
             <WallConnectionIndicator point={connectionPoint} scale={scale} />
           )}
           {draft &&
+            tool !== "offset" &&
             (tool === "measure" ? (
               <Line
                 points={[
@@ -746,14 +911,239 @@ export function Editor2D({
                 y={Math.min(draft.start.y, draft.end.y) * PPM}
                 width={Math.abs(draft.end.x - draft.start.x) * PPM}
                 height={Math.abs(draft.end.y - draft.start.y) * PPM}
-                fill="#f06f3322"
-                stroke="#f06f33"
+                fill={tool==="room-cut"||tool==="area-cut"?"#dc262633":tool==="area"?"#52805c33":"#f06f3322"}
+                stroke={tool==="room-cut"||tool==="area-cut"?"#dc2626":tool==="area"?"#52805c":"#f06f33"}
                 dash={[8, 5]}
               />
             ))}
         </Layer>
+        {showBelow&&lower&&!electricalOnly&&<Layer listening={false}>{floorContent(project,lower.id).walls.map(w=><Line key={w.id} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#82958b" strokeWidth={Math.max(w.thickness*PPM,1/scale)} opacity={.35} dash={[5/scale,5/scale]}/>)}</Layer>}
+        {!electricalOnly && <Layer listening={false}>
+          {building.slabs.filter(s=>s.floorId===building.activeId).flatMap(s=>shapePieces(s,openingsFor(building,building.activeId)).map((a,i)=><Rect key={`${s.id}-${i}`} x={a.x*PPM} y={a.y*PPM} width={a.width*PPM} height={a.length*PPM} stroke="#6f8276" strokeWidth={1/scale} dash={[6/scale,4/scale]}/>))}
+          {openingsFor(building,building.activeId).map((a,i)=><Group key={`void-${i}`}><Rect x={a.x*PPM} y={a.y*PPM} width={a.width*PPM} height={a.length*PPM} fill="#ffffff44" stroke="#51695b" dash={[6/scale,4/scale]} strokeWidth={1/scale}/><Text x={a.x*PPM+4} y={a.y*PPM+4} text="VAZIO" fill="#51695b" fontSize={11/scale}/></Group>)}
+          {building.stairs.filter(s=>s.from===building.activeId).map(s=><Group key={s.id}>{stairSteps(building,s).map((t,i)=><Line key={i} points={stepOutline(s,t).flatMap(p=>[p.x*PPM,p.y*PPM])} closed fill="#e4e8df" stroke="#52675b" strokeWidth={1/scale}/>)}<Text x={s.x*PPM} y={s.y*PPM-15/scale} text="ESCADA · SOBE" fontSize={11/scale} fill="#17664f"/></Group>)}
+        </Layer>}
+        {verticalPlacement&&<Layer listening={false}>{verticalPlacement.kind==='slab'?shapePieces({...verticalPlacement.value,...pointer}).map((a,i)=><Rect key={i} x={a.x*PPM} y={a.y*PPM} width={a.width*PPM} height={a.length*PPM} fill="#16896922" stroke="#168969" strokeWidth={2/scale} dash={[6/scale,4/scale]}/>):stairSteps(building,verticalPlacement.value).map((t,i)=><Line key={i} points={stepOutline({...verticalPlacement.value,...pointer},t).flatMap(p=>[p.x*PPM,p.y*PPM])} closed fill="#16896922" stroke="#168969" strokeWidth={1/scale}/>)}</Layer>}
+        {/* Offset overlay: visual feedback never intercepts pointer events. */}
+        {cadActive && <Layer listening={false}>
+          {cadSelected.map(w=><Line key={w.id} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#2563eb" opacity={0.7} strokeWidth={Math.max(w.thickness*PPM,3/scale)}/>)}
+          {cadPreviewWalls.map(w=><Line key={`preview-${w.id}`} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#168969" opacity={0.85} strokeWidth={Math.max(w.thickness*PPM,3/scale)} dash={[7/scale,4/scale]}/>)}
+          {cadPoints.map((p,i)=><Group key={i}><Rect x={p.x*PPM-4/scale} y={p.y*PPM-4/scale} width={8/scale} height={8/scale} fill="#168969"/><Text x={p.x*PPM+6/scale} y={p.y*PPM} text={String(i+1)} fontSize={12/scale} fill="#168969"/></Group>)}
+          {cadPoints.length>0&&neededPoints===2&&<Line points={[cadPoints[0].x*PPM,cadPoints[0].y*PPM,(cadPoints[1]??pointer).x*PPM,(cadPoints[1]??pointer).y*PPM]} stroke="#168969" strokeWidth={2/scale} dash={[6/scale,4/scale]}/>}
+          {cadBox&&<Rect x={Math.min(cadBox.start.x,cadBox.end.x)*PPM} y={Math.min(cadBox.start.y,cadBox.end.y)*PPM} width={Math.abs(cadBox.start.x-cadBox.end.x)*PPM} height={Math.abs(cadBox.start.y-cadBox.end.y)*PPM} fill="#2563eb18" stroke="#2563eb" strokeWidth={1/scale}/>}
+        </Layer>}
+        {offsetActive && offsetSource && (
+          <Layer listening={false}>
+            <Line
+              points={[
+                offsetSource.start.x * PPM,
+                offsetSource.start.y * PPM,
+                offsetSource.end.x * PPM,
+                offsetSource.end.y * PPM,
+              ]}
+              stroke="#2563eb"
+              strokeWidth={Math.max(offsetSource.thickness * PPM, 3 / scale)}
+              opacity={0.75}
+              lineCap="butt"
+            />
+            {offsetPreview &&
+              (() => {
+                const sourceCenter = {
+                  x: (offsetSource.start.x + offsetSource.end.x) / 2,
+                  y: (offsetSource.start.y + offsetSource.end.y) / 2,
+                };
+                const previewCenter = {
+                  x: (offsetPreview.start.x + offsetPreview.end.x) / 2,
+                  y: (offsetPreview.start.y + offsetPreview.end.y) / 2,
+                };
+                const dx = previewCenter.x - sourceCenter.x;
+                const dy = previewCenter.y - sourceCenter.y;
+                const length = Math.hypot(dx, dy);
+                if (!Number.isFinite(length) || length <= 0) return null;
+                const nx = dx / length,
+                  ny = dy / length;
+                const inset =
+                  offsetSettings.reference === "face"
+                    ? offsetSource.thickness / 2
+                    : 0;
+                const a = {
+                  x: sourceCenter.x + nx * inset,
+                  y: sourceCenter.y + ny * inset,
+                };
+                const b = {
+                  x: previewCenter.x - nx * inset,
+                  y: previewCenter.y - ny * inset,
+                };
+                const color = offsetPreview.valid ? "#168969" : "#dc2626";
+                return (
+                  <Group listening={false}>
+                    <Line
+                      points={[
+                        offsetPreview.start.x * PPM,
+                        offsetPreview.start.y * PPM,
+                        offsetPreview.end.x * PPM,
+                        offsetPreview.end.y * PPM,
+                      ]}
+                      stroke={color}
+                      strokeWidth={Math.max(
+                        offsetSource.thickness * PPM,
+                        2 / scale,
+                      )}
+                      dash={[10 / scale, 5 / scale]}
+                      opacity={0.8}
+                      lineCap="butt"
+                    />
+                    <Line
+                      points={[a.x * PPM, a.y * PPM, b.x * PPM, b.y * PPM]}
+                      stroke={color}
+                      strokeWidth={1.5 / scale}
+                    />
+                    {[a, b].map((point, index) => (
+                      <Line
+                        key={index}
+                        points={[
+                          point.x * PPM - (ny * 5) / scale,
+                          point.y * PPM + (nx * 5) / scale,
+                          point.x * PPM + (ny * 5) / scale,
+                          point.y * PPM - (nx * 5) / scale,
+                        ]}
+                        stroke={color}
+                        strokeWidth={1.5 / scale}
+                      />
+                    ))}
+                    <Text
+                      x={((a.x + b.x) * PPM) / 2 - 65 / scale}
+                      y={((a.y + b.y) * PPM) / 2 - 19 / scale}
+                      width={130 / scale}
+                      align="center"
+                      fontSize={12 / scale}
+                      fontStyle="bold"
+                      fill={color}
+                      text={`${offsetPreview.distance.toLocaleString("pt-BR", { maximumFractionDigits: 6 })} m`}
+                    />
+                  </Group>
+                );
+              })()}
+          </Layer>
+        )}
       </Stage>
+      {(tool==="area"||tool==="area-cut")&&<div className="vertical-placement-tip">{tool==="area"?"Arraste para definir os limites do terreno.":"Arraste a região a remover da área."} <button onClick={()=>usePlanStore.getState().setTool("select")}>Cancelar (Esc)</button></div>}
+      {tool==="room-cut"&&<div className="vertical-placement-tip">Arraste a área a retirar. Para recortar um canto, ultrapasse a borda. <button onClick={()=>usePlanStore.getState().setTool("select")}>Cancelar (Esc)</button></div>}
+      {cadActive && <div className="cad-tools-panel">
+        <div className="cad-tools-head"><b>Ferramentas CAD · Paredes</b><button type="button" onClick={()=>usePlanStore.getState().setTool("select")}>Fechar</button></div>
+        <label>Operação<select value={cadOp} onChange={e=>selectCadOp(e.target.value as CadOperation)}>
+          {Object.entries({trim:"Trim — Aparar",extend:"Extend — Estender",join:"Join — Unir",break:"Break — Dividir",mirror:"Mirror — Espelhar",array:"Matriz linear","rect-array":"Matriz retangular","polar-array":"Matriz polar",chamfer:"Chamfer — Chanfro",fillet:"Fillet — Curva segmentada"}).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <small>{cadIds.length} selecionada(s). Clique para alternar seleção; Shift + arrastar para selecionar por área.</small>
+        <small>{cadOp==="trim"?"Selecione primeiro a parede a aparar, depois o limite; indique o trecho a remover.":cadOp==="extend"?"Primeiro a parede a estender, depois o limite.":cadOp==="break"?"Selecione uma parede e indique a divisão.":cadOp==="join"?"Selecione duas paredes colineares, no mesmo sentido.":cadOp==="mirror"?"Selecione paredes sem vínculos e indique dois pontos do eixo.":cadOp==="polar-array"?"Selecione paredes sem vínculos e indique o centro da matriz.":cadOp.includes("array")?"Selecione paredes sem vínculos e indique dois pontos da direção.":"Selecione duas paredes com quina comum."}</small>
+        {(["array","rect-array","chamfer","fillet"].includes(cadOp))&&<label>{cadOp==="fillet"?"Raio (m)":"Distância (m)"}<input inputMode="decimal" value={cadDistance} onChange={e=>setCadDistance(e.target.value)}/></label>}
+        {cadOp.includes("array")&&<label>Quantidade (inclui original)<input type="number" min="2" max="50" value={cadCount} onChange={e=>setCadCount(e.target.value)}/></label>}
+        {cadOp==="rect-array"&&<label>Linhas<input type="number" min="1" max="20" value={cadRows} onChange={e=>setCadRows(e.target.value)}/></label>}
+        {cadOp==="polar-array"&&<label>Ângulo total (°)<input inputMode="decimal" value={cadAngle} onChange={e=>setCadAngle(e.target.value)}/></label>}
+        {neededPoints>0&&<button type="button" onClick={()=>{setCadPoints([]);setCadPicking(true);}}>{cadPicking?`Clique na planta (${cadPoints.length}/${neededPoints})`:`Indicar ${neededPoints} ponto(s) (${cadPoints.length}/${neededPoints})`}</button>}
+        <div className="cad-tools-row"><button type="button" onClick={()=>{setCadIds([]);setCadPoints([]);setCadPicking(false);}}>Limpar</button><button type="button" onClick={applyCad} disabled={!cadIds.length||cadPoints.length<neededPoints||!!cadPreviewError}>Aplicar</button></div>
+        {cadPreviewError&&<small style={{color:"#b91c1c"}}>{cadPreviewError}</small>}
+        <div className="cad-tools-row"><button type="button" onClick={copyCad}>Copiar</button><button type="button" onClick={pasteCad}>Colar no cursor</button></div>
+        <div className="cad-tools-row"><button type="button" aria-pressed={wallSettings.osnap!==false} onClick={()=>usePlanStore.getState().updateWallSettings({osnap:wallSettings.osnap===false})}>OSNAP F3</button><button type="button" aria-pressed={!!wallSettings.ortho} onClick={()=>usePlanStore.getState().updateWallSettings({ortho:!wallSettings.ortho})}>ORTHO F8</button></div>
+        <form onSubmit={e=>{e.preventDefault();submitCadCommand();}}><label>Comando CAD<input list="cad-command-list" placeholder="TR, EX, J, BR…" value={cadCommand} onChange={e=>setCadCommand(e.target.value)}/></label><datalist id="cad-command-list">{Object.keys(commandMap).map(cmd=><option key={cmd} value={cmd}/>)}</datalist><button type="submit">Executar</button></form>
+        {cadLog.length>0&&<div className="cad-tools-log" aria-live="polite">{cadLog.map((line,i)=><div key={i}>{line}</div>)}</div>}
+      </div>}
+      {offsetActive && (
+        <div
+          className="offset-tool-panel"
+          style={{
+            position: "absolute",
+            top: 12,
+            left: 12,
+            zIndex: 5,
+            width: 285,
+            maxWidth: "calc(100% - 24px)",
+            padding: 12,
+            boxSizing: "border-box",
+            background: "#fff",
+            border: "1px solid #dbe4df",
+            borderRadius: 9,
+            boxShadow: "0 4px 16px #26382e18",
+            fontSize: 12,
+            display: "grid",
+            gap: 9,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <b>Offset · Parede paralela</b>
+            <button type="button" onClick={offsetCancel} title="Cancelar (Esc)">
+              Fechar
+            </button>
+          </div>
+          <label style={{ display: "grid", gap: 4 }}>
+            Distância (m)
+            <input
+              type="text"
+              inputMode="decimal"
+              value={offsetDistanceText}
+              aria-invalid={!offsetDistanceValid}
+              onChange={(event) => {
+                const value = event.target.value;
+                setOffsetDistanceText(value);
+                const parsed = Number(value.replace(",", "."));
+                if (value.trim() && Number.isFinite(parsed) && parsed > 0)
+                  setOffsetDistance(parsed);
+                else offsetUpdate(null);
+              }}
+              style={{ width: "100%", boxSizing: "border-box", padding: 7 }}
+            />
+          </label>
+          <label style={{ display: "grid", gap: 4 }}>
+            Referência da distância
+            <select
+              value={offsetSettings.reference}
+              onChange={(event) =>
+                setOffsetReference(
+                  event.target.value === "face" ? "face" : "center",
+                )
+              }
+            >
+              <option value="center">Entre eixos</option>
+              <option value="face">Entre faces</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={offsetSettings.repeat}
+              onChange={(event) => setOffsetRepeat(event.target.checked)}
+            />{" "}
+            Offset consecutivo
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={offsetSettings.copyOpenings}
+              onChange={(event) => setOffsetCopyOpenings(event.target.checked)}
+            />{" "}
+            Copiar portas e janelas
+          </label>
+          <small
+            role="status"
+            style={{ color: offsetDistanceValid ? "#17664f" : "#b91c1c" }}
+          >
+            {!offsetDistanceValid
+              ? "Informe uma distância maior que zero."
+              : offsetState.step === "select-source"
+                ? "1. Clique na parede original."
+                : "2. Mova o mouse e clique no lado desejado. Esc cancela."}
+          </small>
+        </div>
+      )}
+      {verticalPlacement&&<div className="vertical-placement-tip">Clique na planta para posicionar {verticalPlacement.kind==='slab'?'a laje':'a escada'}. <button onClick={onVerticalCancel}>Cancelar · Esc</button></div>}
       <div className="canvas-status">
+        <span>{building.levels.find(l=>l.id===building.activeId)?.name}</span>
         <span>X {pointer.x.toFixed(2)} m</span>
         <span>Y {pointer.y.toFixed(2)} m</span>
         <span>{Math.round(scale * 100)}%</span>
@@ -790,7 +1180,7 @@ export function Editor2D({
           {formatMeasure(measureDistance(draft.start, draft.end), dimensions)}
         </div>
       )}
-      {dimensionEdit && (
+      {!offsetActive && !cadActive && tool!=="room-cut" && tool!=="area" && tool!=="area-cut" && dimensionEdit && (
         <DimensionEditor
           position={dimensionEdit.position}
           value={dimensionEdit.value}
@@ -799,7 +1189,7 @@ export function Editor2D({
             const room = project.rooms.find(
               (r) => r.id === dimensionEdit.roomId,
             );
-            if (room) {
+            if (room && !room.locked && !isEntityLocked(project, room, "floors")) {
               const horizontal =
                 dimensionEdit.side === "top" || dimensionEdit.side === "bottom";
               updateRoom(
@@ -823,7 +1213,7 @@ export function Editor2D({
           }}
         />
       )}
-      {wallDrawing.active && wallDrawing.end && (
+      {tool === "wall" && wallDrawing.active && wallDrawing.end && (
         <WallDrawingTool
           position={screenPointer}
           length={wallDrawing.length}
@@ -836,7 +1226,7 @@ export function Editor2D({
           onCancel={wallDrawing.cancel}
         />
       )}
-      {wallMetricEdit && (
+      {!offsetActive && !cadActive && tool!=="room-cut" && tool!=="area" && tool!=="area-cut" && wallMetricEdit && (
         <WallMetricEditor
           position={wallMetricEdit.position}
           metric={wallMetricEdit.metric}
@@ -862,16 +1252,22 @@ export function Editor2D({
         />
       )}
       {project.walls.length === 0 &&
-        project.rooms.length === 0 &&
+        project.rooms.length === 0 && !(project.areas??[]).length &&
         !(project.furniture ?? []).length &&
         !draft &&
+        !offsetActive && !cadActive && !electricalOnly && !verticalPlacement && tool==="select" &&
         !wallDrawing.active && (
-          <div className="empty-canvas">
+          <div className="empty-canvas pro-quick-start">
             <div className="empty-icon">⌗</div>
-            <b>Comece a desenhar sua planta</b>
-            <span>
-              Escolha Parede ou Cômodo na barra acima e arraste sobre a grade
-            </span>
+            <b>Vamos começar seu projeto?</b>
+            <span>Escolha como iniciar sua planta.</span>
+            <div className="pro-quick-grid">
+              <button type="button" onClick={()=>onQuickStart?.("area")}><b>Definir terreno</b><small>Área / Terreno · T</small></button>
+              <button type="button" onClick={()=>onQuickStart?.("wall")}><b>Desenhar do zero</b><small>Ferramenta Parede · W</small></button>
+              <button type="button" onClick={()=>onQuickStart?.("templates")}><b>Usar um template</b><small>Modelos prontos para editar</small></button>
+              <button type="button" onClick={()=>onQuickStart?.("import")}><b>Importar projeto</b><small>Backup JSON existente</small></button>
+              <button type="button" onClick={()=>onQuickStart?.("floors")}><b>Criar sobrado</b><small>Pavimentos e escadas</small></button>
+            </div>
           </div>
         )}
     </div>

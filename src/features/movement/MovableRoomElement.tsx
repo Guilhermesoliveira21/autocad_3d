@@ -1,10 +1,12 @@
+import { shapePieces, shapeEdges, shapeLabel } from "../geometry/roomShape";
 import { useRef, useState } from "react";
 import type Konva from "konva";
 import { Group, Line, Rect, Text } from "react-konva";
-import { usePlanStore } from "../../store";
+import { activeProject, usePlanStore } from "../../store";
 import type { DimensionSettings, Point, Room } from "../../types";
 import { PPM, roomArea } from "../dimensions/geometry";
 import { RoomDimensions } from "../dimensions/RoomDimensions";
+import { isEntityLocked } from "../layers/layerModel";
 import { MOVE_SNAP, snapMeters, type RoomSide } from "./planMovement";
 
 type Props = {
@@ -62,10 +64,7 @@ function FloorDrawing({ room }: { room: Room }) {
     );
   return (
     <Group
-      clipX={room.x * PPM}
-      clipY={room.y * PPM}
-      clipWidth={width}
-      clipHeight={height}
+      clipFunc={ctx=>{ctx.beginPath();for(const p of shapePieces(room))ctx.rect(p.x*PPM,p.y*PPM,p.width*PPM,p.length*PPM);}}
       listening={false}
     >
       <Rect
@@ -123,7 +122,7 @@ function RoomLabel({
       <Text
         width={labelWidth}
         height={nameSize + 1 / safeScale}
-        text={room.name}
+        text={room.locked ? `🔒 ${room.name}` : room.name}
         align="center"
         fontFamily="Inter, sans-serif"
         fontStyle="bold"
@@ -158,6 +157,8 @@ export function MovableRoomElement({
   const selected = usePlanStore(
     (state) => state.selected?.type === "room" && state.selected.id === room.id,
   );
+  const project = usePlanStore(activeProject);
+  const locked = !!room.locked || isEntityLocked(project, room, "floors");
   const tool = usePlanStore((state) => state.tool);
   const snap = usePlanStore((state) => state.snap);
   const setSelected = usePlanStore((state) => state.setSelected);
@@ -214,6 +215,7 @@ export function MovableRoomElement({
   };
   const sides: RoomSide[] = ["top", "right", "bottom", "left"];
 
+  if(room.cutouts?.length){const label=shapeLabel(room);return <><FloorDrawing room={room}/>{shapePieces(room).map((p,i)=><Rect key={i} x={p.x*PPM} y={p.y*PPM} width={p.width*PPM} height={p.length*PPM} fill={room.floorFinish?"rgba(255,255,255,0.001)":room.color} onClick={e=>{if(tool==="select"){e.cancelBubble=true;setSelected({type:"room",id:room.id});}}} onTap={()=>{if(tool==="select")setSelected({type:"room",id:room.id});}}/>)}{shapeEdges(room).map((e,i)=><Group key={i} listening={false}><Line points={[e.a.x*PPM,e.a.y*PPM,e.b.x*PPM,e.b.y*PPM]} stroke={selected?"#2979ff":"#a4afa8"} strokeWidth={(selected?2:1)/scale}/>{selected&&settings.visible&&room.showDimensions!==false&&Math.hypot(e.a.x-e.b.x,e.a.y-e.b.y)*PPM*scale>38&&<Text x={(e.a.x+e.b.x)*PPM/2-18/scale} y={(e.a.y+e.b.y)*PPM/2-14/scale} text={Math.hypot(e.a.x-e.b.x,e.a.y-e.b.y).toFixed(2)+" m"} fontSize={10/scale} fill="#52635a"/>}</Group>)}<Text x={label.x*PPM-65/scale} y={label.y*PPM-12/scale} width={130/scale} align="center" text={(room.locked?"🔒 ":"")+room.name+(settings.showArea?"\n"+roomArea(room).toFixed(2)+" m²":"")} fontSize={11/scale} fill="#34443e" listening={false}/></>;}
   return (
     <>
       <FloorDrawing room={room} />
@@ -226,7 +228,7 @@ export function MovableRoomElement({
         fill={room.floorFinish ? "rgba(255,255,255,0.001)" : room.color}
         stroke={selected ? "#2979ff" : "#a4afa8"}
         strokeWidth={(selected ? 2 : 0.8) / Math.max(scale, 0.01)}
-        draggable={tool === "select"}
+        draggable={tool === "select" && !locked}
         onClick={(event) => {
           if (tool === "select") {
             event.cancelBubble = true;
@@ -237,7 +239,7 @@ export function MovableRoomElement({
           if (tool === "select") setSelected({ type: "room", id: room.id });
         }}
         onMouseEnter={() => {
-          if (tool === "select") setCursor("move");
+          if (tool === "select") setCursor(locked ? "default" : "move");
         }}
         onMouseLeave={() => {
           if (!activeSide) setCursor("default");
@@ -280,7 +282,7 @@ export function MovableRoomElement({
           scale={scale}
           settings={settings}
           onEdit={(side) =>
-            onDimensionEdit(
+            !locked && onDimensionEdit(
               room,
               side,
               roomNode.current?.getStage()?.getPointerPosition() ?? {
@@ -291,7 +293,7 @@ export function MovableRoomElement({
           }
         />
       )}
-      {tool === "select" &&
+      {tool === "select" && !locked &&
         sides.map((side) => (
           <Line
             key={side}

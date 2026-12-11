@@ -1,0 +1,20 @@
+import type { Point } from '../../types';
+import type { Rectangle } from '../vertical/model';
+// Cutouts use fractions of the bounding rectangle, so moves/resizes preserve their shape.
+export type Cutout = Rectangle;
+export type Footprint = Rectangle & {cutouts?: Cutout[]};
+const EPS=1e-8;
+export function shapePieces(r:Footprint, extra:Rectangle[]=[]):Rectangle[]{
+ if(![r.x,r.y,r.width,r.length].every(Number.isFinite)||r.width<=0||r.length<=0)return [];
+ const holes=[...(r.cutouts??[]).filter(c=>[c.x,c.y,c.width,c.length].every(Number.isFinite)&&c.width>0&&c.length>0).map(c=>({x:r.x+c.x*r.width,y:r.y+c.y*r.length,width:c.width*r.width,length:c.length*r.length})),...extra];
+ let pieces:Rectangle[]=[{x:r.x,y:r.y,width:r.width,length:r.length}];
+ for(const h of holes){if(![h.x,h.y,h.width,h.length].every(Number.isFinite)||h.width<=0||h.length<=0)continue;pieces=pieces.flatMap(p=>{const x=Math.max(p.x,h.x),y=Math.max(p.y,h.y),z=Math.min(p.x+p.width,h.x+h.width),w=Math.min(p.y+p.length,h.y+h.length);if(z-x<EPS||w-y<EPS)return [p];return [{x:p.x,y:p.y,width:p.width,length:y-p.y},{x:p.x,y:w,width:p.width,length:p.y+p.length-w},{x:p.x,y,width:x-p.x,length:w-y},{x:z,y,width:p.x+p.width-z,length:w-y}].filter(a=>a.width>EPS&&a.length>EPS);});}
+ return pieces;
+}
+export function shapeArea(r:Footprint,extra:Rectangle[]=[]){return shapePieces(r,extra).reduce((s,p)=>s+p.width*p.length,0);}
+export function shapeContains(r:Footprint,p:Point){return shapePieces(r).some(a=>p.x>=a.x-EPS&&p.x<=a.x+a.width+EPS&&p.y>=a.y-EPS&&p.y<=a.y+a.length+EPS);}
+export function shapeLabel(r:Footprint):Point {const a=shapePieces(r).sort((a,b)=>b.width*b.length-a.width*a.length)[0];return a?{x:a.x+a.width/2,y:a.y+a.length/2}:{x:r.x+r.width/2,y:r.y+r.length/2};}
+export type Edge={a:Point;b:Point};
+export function shapeEdges(r:Footprint):Edge[]{const pieces=shapePieces(r);const edges:Edge[]=[];for(const p of pieces){for(const horizontal of [true,false])for(const far of [false,true]){const fixed=horizontal?p.y+(far?p.length:0):p.x+(far?p.width:0),lo=horizontal?p.x:p.y,hi=lo+(horizontal?p.width:p.length);let spans=[[lo,hi]];for(const q of pieces){if(q===p)continue;const opposite=horizontal?q.y+(far?0:q.length):q.x+(far?0:q.width);if(Math.abs(opposite-fixed)>EPS)continue;const a=horizontal?q.x:q.y,b=a+(horizontal?q.width:q.length);spans=spans.flatMap(([l,h])=>b<=l+EPS||a>=h-EPS?[[l,h]]:[[l,Math.max(l,a)],[Math.min(h,b),h]].filter(([u,v])=>v-u>EPS));}for(const [a,b] of spans)edges.push(horizontal?{a:{x:a,y:fixed},b:{x:b,y:fixed}}:{a:{x:fixed,y:a},b:{x:fixed,y:b}});}}return edges;}
+export function shapePerimeter(r:Footprint){return shapeEdges(r).reduce((s,e)=>s+Math.hypot(e.a.x-e.b.x,e.a.y-e.b.y),0);}
+export function addShapeCut(r:Footprint,a:Point,b:Point):Cutout[]{if(r.width<=0||r.length<=0||![a.x,a.y,b.x,b.y].every(Number.isFinite))throw Error('Recorte inválido.');const x=Math.max(r.x,Math.min(a.x,b.x)),y=Math.max(r.y,Math.min(a.y,b.y)),z=Math.min(r.x+r.width,Math.max(a.x,b.x)),w=Math.min(r.y+r.length,Math.max(a.y,b.y));if(z-x<.02||w-y<.02)throw Error('Arraste um retângulo de pelo menos 2 cm dentro do cômodo.');if((r.cutouts?.length??0)>=32)throw Error('Limite de 32 recortes por cômodo.');const cutouts=[...(r.cutouts??[]),{x:(x-r.x)/r.width,y:(y-r.y)/r.length,width:(z-x)/r.width,length:(w-y)/r.length}];const pieces=shapePieces({...r,cutouts});const area=pieces.reduce((s,p)=>s+p.width*p.length,0);if(area<.01)throw Error('O recorte removeria todo o cômodo.');if(shapeArea(r)-area<EPS)throw Error('Esta área já está recortada.');const seen=new Set<number>([0]);const adjacent=(p:Rectangle,q:Rectangle)=>((Math.abs(p.x+p.width-q.x)<EPS||Math.abs(q.x+q.width-p.x)<EPS)&&Math.min(p.y+p.length,q.y+q.length)-Math.max(p.y,q.y)>EPS)||((Math.abs(p.y+p.length-q.y)<EPS||Math.abs(q.y+q.length-p.y)<EPS)&&Math.min(p.x+p.width,q.x+q.width)-Math.max(p.x,q.x)>EPS);for(let changed=true;changed;){changed=false;for(let i=0;i<pieces.length;i++)if(!seen.has(i)&&[...seen].some(j=>adjacent(pieces[i],pieces[j]))){seen.add(i);changed=true;}}if(seen.size!==pieces.length)throw Error('O recorte separaria o cômodo em partes desconectadas.');return cutouts;}

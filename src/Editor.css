@@ -881,3 +881,162 @@ button {
 .leftbar::-webkit-scrollbar-thumb:hover {
   background: #17664f;
 }
+
+/* =========================================
+   CAD OFFSET — painel e barra de ferramentas
+========================================= */
+
+.app-shell .toolstrip {
+  flex-shrink: 0;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #c4d0c9 transparent;
+}
+
+.app-shell .toolstrip > button,
+.app-shell .toolstrip > .snap,
+.app-shell .toolstrip > .scale {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.app-shell .toolstrip > button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.app-shell .toolstrip > button:focus-visible,
+.canvas-wrap .offset-tool-panel :is(button, input, select):focus-visible {
+  outline: 2px solid #168969;
+  outline-offset: 2px;
+}
+
+/* O painel existente usa estilos inline para posição e largura.
+   As regras abaixo complementam esses estilos. */
+
+.canvas-wrap .offset-tool-panel {
+  max-height: calc(100% - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: #34463e;
+  line-height: 1.45;
+}
+
+.offset-tool-panel > div:first-child {
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e1e5e2;
+}
+
+.offset-tool-panel > div:first-child > b {
+  font-size: 13px;
+  color: #213c35;
+}
+
+.offset-tool-panel button {
+  border: 1px solid #dbe4df;
+  border-radius: 6px;
+  background: #f6f9f7;
+  padding: 5px 9px;
+  color: #426053;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.offset-tool-panel button:hover {
+  background: #e5f0e9;
+  border-color: #a5c5b5;
+}
+
+.offset-tool-panel > label {
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: #52615c;
+}
+
+.offset-tool-panel input[type="text"],
+.offset-tool-panel select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid #dbe4df;
+  border-radius: 6px;
+  background: #fbfcfb;
+  color: #29312e;
+  font: inherit;
+}
+
+.offset-tool-panel input[aria-invalid="true"] {
+  border-color: #dc2626;
+  background: #fff5f5;
+}
+
+.offset-tool-panel > label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.offset-tool-panel input[type="checkbox"] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: #17664f;
+  flex-shrink: 0;
+}
+
+.offset-tool-panel > small[role="status"] {
+  display: block;
+  padding: 9px;
+  border: 1px solid #dce9e1;
+  border-radius: 6px;
+  background: #f2f8f4;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.offset-tool-panel:has(input[aria-invalid="true"]) > small[role="status"] {
+  background: #fff5f5;
+  border-color: #f4cccc;
+}
+
+@media (max-width: 1050px) {
+  .app-shell .toolstrip {
+    gap: 3px;
+    padding-inline: 8px;
+  }
+
+  .app-shell .toolstrip > button {
+    padding-inline: 7px;
+  }
+
+  .app-shell .toolstrip > .snap,
+  .app-shell .toolstrip > .scale {
+    margin-right: 6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .canvas-wrap .offset-tool-panel {
+    width: 245px !important;
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 64px);
+    padding: 9px !important;
+    gap: 7px !important;
+  }
+}
+
+/* CAD — compact tool panel */
+.cad-tools-panel{position:absolute;top:12px;left:12px;z-index:5;width:300px;max-width:calc(100% - 24px);max-height:calc(100% - 65px);overflow:auto;overscroll-behavior:contain;display:grid;gap:8px;padding:12px;background:#fff;border:1px solid #dbe4df;border-radius:10px;box-shadow:0 4px 16px #26382e20;color:#30443d;font-size:12px}
+.cad-tools-head,.cad-tools-row{display:flex;align-items:center;justify-content:space-between;gap:6px}.cad-tools-panel label{display:grid;gap:4px;font-size:11px}.cad-tools-panel input,.cad-tools-panel select{width:100%;min-width:0;min-height:32px;border:1px solid #dce4df;border-radius:6px;padding:5px 8px;background:#fafcfb;color:#30443d;font:inherit}.cad-tools-panel button{min-height:30px;border:1px solid #dce4df;border-radius:6px;background:#f5f8f6;color:#30443d;padding:5px 8px;cursor:pointer;font:inherit}.cad-tools-row button{flex:1}.cad-tools-panel button[aria-pressed=true]{background:#dceee5;border-color:#8ab9a3}.cad-tools-panel button:disabled{opacity:.45;cursor:not-allowed}.cad-tools-panel small{line-height:1.4;color:#65746c}.cad-tools-panel form{display:grid;gap:5px}.cad-tools-log{background:#eef3ef;border-radius:5px;padding:6px;font-size:10px;max-height:80px;overflow:auto}.cad-tools-panel button:focus-visible,.cad-tools-panel input:focus-visible,.cad-tools-panel select:focus-visible{outline:2px solid #17664f;outline-offset:2px}
+
+/* Áreas independentes do projeto */
+.area-navigator{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:5px}.area-navigator small{font-size:10px;color:#718279;letter-spacing:.05em}.area-navigator button,.area-list-button{border:1px solid #dce5df;background:transparent;border-radius:6px;padding:7px;text-align:left;cursor:pointer;font-size:11px;color:inherit}.area-navigator button.active{background:#dcece3;color:#17664f}.area-options{display:grid;gap:8px;margin:14px 0;font-size:11px}.area-options label{display:flex;align-items:center;gap:6px}.area-options input{accent-color:#17664f}.area-warning{padding:8px;border:1px solid #e4c493;border-radius:6px;color:#89591e;background:#fff8ec;font-size:11px}.area-properties small{line-height:1.5;color:var(--muted)}
+.area-asset:after{content:"";position:absolute;inset:3px 12px 6px 4px;border:2px dashed #52805c;border-radius:3px;background:#a8c9a433}

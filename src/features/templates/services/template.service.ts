@@ -1,3 +1,4 @@
+import { shapeArea } from "../../geometry/roomShape";
 import type { Project } from "@/types";
 
 import type {
@@ -38,7 +39,7 @@ export function calculateProjectArea(project: Project): number {
       return sum;
     }
 
-    return sum + room.width * room.length;
+    return sum + shapeArea(room);
   }, 0);
 
   return area;
@@ -426,6 +427,7 @@ export function createProjectFromTemplate(
   const ids = new Map<string, string>();
 
   const entities = [
+    ...(source.areas ?? []),
     ...(source.walls ?? []),
     ...(source.rooms ?? []),
     ...(source.furniture ?? []),
@@ -508,6 +510,7 @@ export function createProjectFromTemplate(
 
     updatedAt: timestamp,
 
+    areas: (source.areas ?? []).map(a=>({...a,id:remap(ids,a.id)!})),
     walls: (source.walls ?? []).map((wall) => ({
       ...wall,
       id: remap(ids, wall.id)!,

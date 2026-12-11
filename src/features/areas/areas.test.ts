@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest';
+import type { Project, Room } from '../../types';
+import { areaFromDrag, areaMetrics, validArea, outsideRooms, unionArea } from './model';
+import { addFloor, switchFloor } from '../vertical/model';
+import { addShapeCut, shapeArea } from '../geometry/roomShape';
+import { calculateProjectBounds } from '../geometry/projectBounds';
+import { buildDrawing } from '../documentation/drawing';
+import { DEFAULT_DOCUMENTATION } from '../documentation/model';
+import { buildSheet } from '../documentation/sheet';
+import { buildDxf, buildVectorPdf } from '../documentation/exporters';
+const area=areaFromDrag('a',{x:20,y:9},{x:0,y:0});
+const room=(id:string,x:number,y:number,width:number,length:number):Room=>({id,name:id,x,y,width,length,color:'#eee',floor:'',floorFinish:null});
+const project:Project={id:'p',name:'Teste',createdAt:'',updatedAt:'',areas:[area],walls:[],rooms:[],furniture:[],openings:[],measurements:[],electricalPoints:[],electricalCircuits:[],electricalPaths:[]};
+describe('Áreas independentes',()=>{
+ it('cria terreno de 20 x 9 com arraste invertido',()=>{expect(validArea(area)).toBe(true);expect(shapeArea(area)).toBe(180);expect(project.rooms).toHaveLength(0);});
+ it('rejeita área degenerada e recorte inválido',()=>{expect(validArea({...area,width:0})).toBe(false);expect(validArea({...area,cutouts:[{x:0,y:0,width:1,length:1}]})).toBe(false);});
+ it('subtrai apenas cômodos dentro do terreno',()=>{const p={...project,rooms:[room('a',0,0,4,5),room('b',18,0,4,5)]};expect(areaMetrics(p,area)).toMatchObject({total:180,occupied:30,free:150});expect(outsideRooms(p,area)).toEqual(['b']);});
+ it('não conta sobreposições duas vezes',()=>{expect(unionArea([{x:0,y:0,width:4,length:4},{x:2,y:0,width:4,length:4}])).toBe(24);const p={...project,rooms:[room('a',0,0,4,4),room('b',2,0,4,4)]};expect(areaMetrics(p,area).occupied).toBe(24);});
+ it('desconta recorte do terreno e do cômodo',()=>{const a={...area,cutouts:addShapeCut(area,{x:15,y:0},{x:20,y:2})};const r=room('r',0,0,20,9);const p={...project,rooms:[{...r,cutouts:addShapeCut(r,{x:0,y:0},{x:2,y:2})}]};expect(areaMetrics(p,a)).toMatchObject({total:170,occupied:166,free:4});});
+ it('preserva terreno ao trocar pavimentos e não soma os pisos superiores',()=>{const p={...project,rooms:[room('r',0,0,4,5)]};const upper=addFloor(p,'up','1º andar',2.8,2.8);expect(upper.areas).toEqual(p.areas);expect(areaMetrics({...upper,rooms:[room('up-r',0,0,20,9)]},area).occupied).toBe(20);expect(switchFloor(upper,'ground').rooms).toEqual(p.rooms);});
+ it('inclui terreno no ajuste à tela mesmo sem paredes',()=>{const b=calculateProjectBounds(project);expect(b?.width).toBe(20);expect(b?.height).toBe(9);});
+ it('gera implantação em PDF vetorial e DXF com limites',async()=>{const s={...DEFAULT_DOCUMENTATION,scale:100};const d=buildDrawing(project,s,'site');expect(d.shapes.some(x=>x.layer==='TERRENO')).toBe(true);const sheet=buildSheet(project,s,'site',d);expect(sheet.fits).toBe(true);expect(buildDxf(d.shapes,100)).toContain('TERRENO');expect(await buildVectorPdf(sheet.pages).text()).toContain('%PDF-1.4');});
+});

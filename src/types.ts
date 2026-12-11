@@ -1,3 +1,6 @@
+import type { VerticalModel } from "./features/vertical/model";
+import type { DocumentationSettings } from "./features/documentation/model";
+
 export type Point = { x: number; y: number };
 
 export type WallSurfaceMaterial = {
@@ -66,6 +69,8 @@ export type WallSettings = {
   angleIncrement: 1 | 5 | 15 | 30 | 45 | 90;
   lengthIncrement: 0.01 | 0.05 | 0.1 | 0.25 | 0.5;
   connectedMode: boolean;
+  ortho?: boolean;
+  osnap?: boolean;
 };
 export type FloorPattern =
   | "grid"
@@ -92,6 +97,9 @@ export type FloorFinish = {
   pricePerSquareMeter: number;
 };
 export type Room = LayeredEntity & {
+  locked?: boolean;
+  showDimensions?: boolean;
+  cutouts?: import("./features/geometry/roomShape").Cutout[];
   id: string;
   name: string;
   x: number;
@@ -139,7 +147,8 @@ export type FurnitureCategory =
   | "Decoração"
   | "Iluminação"
   | "Equipamentos"
-  | "Planejados";
+  | "Planejados"
+  | "Cenários";
 export type PlacementType = "floor" | "wall" | "ceiling" | "surface";
 export type FurnitureDefinition = {
   id: string;
@@ -464,7 +473,18 @@ export type DimensionSettings = {
   decimals: number;
   unit: "m" | "cm" | "mm";
 };
+export type Area = {
+  id: string;
+  name: string;
+  kind: "terrain" | "construction" | "external" | "garden" | "reference";
+  x: number; y: number; width: number; length: number;
+  cutouts?: import("./features/geometry/roomShape").Cutout[];
+  locked: boolean; showDimensions: boolean; showBoundary: boolean; warnOutside: boolean;
+};
 export type Project = {
+  areas?: Area[];
+  vertical?: VerticalModel;
+  documentation?: DocumentationSettings;
   id: string;
   name: string;
   createdAt: string;
@@ -484,6 +504,7 @@ export type Selection = {
   type:
     | "wall"
     | "room"
+    | "area"
     | "furniture"
     | "door"
     | "window"
@@ -498,4 +519,44 @@ export type Tool =
   | "pan"
   | "measure"
   | "place-furniture"
-  | "apply-floor";
+  | "apply-floor"
+  | "offset"
+  | "cad"
+  | "room-cut"
+  | "area"
+  | "area-cut";
+
+/* =========================================
+   CAD OFFSET TOOL
+========================================= */
+
+export type OffsetMode = "wall" | "contour";
+
+export type OffsetSide = "left" | "right";
+
+export type OffsetReference = "center" | "face";
+
+export type OffsetStep = "select-source" | "select-side";
+
+export type OffsetSettings = {
+  distance: number;
+  mode: OffsetMode;
+  reference: OffsetReference;
+  repeat: boolean;
+  copyOpenings: boolean;
+};
+
+export type OffsetPreview = {
+  sourceWallId: string;
+  start: Point;
+  end: Point;
+  distance: number;
+  side: OffsetSide;
+  valid: boolean;
+};
+
+export type OffsetState = {
+  step: OffsetStep;
+  sourceWallId: string | null;
+  preview: OffsetPreview | null;
+};

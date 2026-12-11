@@ -45,7 +45,7 @@ export type ViewportTransform = {
   y: number;
 };
 
-type ProjectGeometry = Pick<Project, "walls" | "rooms" | "furniture">;
+type ProjectGeometry = Pick<Project, "walls" | "rooms" | "furniture" | "areas">;
 
 /* =========================================
    CONFIGURATION
@@ -206,7 +206,7 @@ export function calculateProjectBounds(
      ROOMS
   ======================================= */
 
-  for (const room of project.rooms ?? []) {
+  for (const room of [...(project.rooms ?? []), ...(project.areas ?? [])]) {
     if (
       !Number.isFinite(room.x) ||
       !Number.isFinite(room.y) ||

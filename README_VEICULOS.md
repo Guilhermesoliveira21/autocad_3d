@@ -1,0 +1,6 @@
+# ArqPlan — veículos detalhados
+Base: ArqPlan-Studio-Cenarios.zip. Oito carros com desenho superior original em Canvas (pintura, reflexos, vidros, faróis, lanternas e retrovisores) compartilhado entre catálogo, editor 2D e exportação humanizada. Modelos 3D procedurais com carroceria e cabine curvas, rodas e materiais metálicos. Motos/bicicletas e demais cenários não foram alterados. IDs existentes preservados; carros salvos recebem o novo desenho automaticamente, mantendo suas cores e dimensões. Novos carros têm cores padrão distintas. Não são fotografias nem modelos GLB fotorrealistas. Sem novas dependências ou assets externos.
+
+Arquivos: vehicleArt.ts e DetailedCarModel.tsx (novos); scenarios.ts, Furniture2D.tsx, FurnitureThumbnail.tsx, SceneModel.tsx e FloorPlanRenderService.ts (alterados).
+
+Validação: módulo de desenho compilado com TypeScript estrito; oito desenhos renderizados com Skia Canvas; transpilação isolada dos TSX e serviço de exportação sem erros de sintaxe. Build completo bloqueado por falta de vite/client e node. Visualização 3D e integração no navegador ainda não testadas. Execute npm run build e npm run dev no projeto com as dependências instaladas. Preserve public, pois o ZIP de origem não contém os assets públicos anteriores.

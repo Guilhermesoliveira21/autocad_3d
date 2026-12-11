@@ -100,7 +100,7 @@ export const RoomDimensions = memo(function RoomDimensions({
   settings,
   onEdit,
 }: RoomDimensionsProps) {
-  if (!settings.visible) {
+  if (!settings.visible || room.showDimensions === false) {
     return null;
   }
 

@@ -6,6 +6,8 @@ import { kitchenCatalog } from "./catalog/kitchen";
 import { livingRoomCatalog } from "./catalog/livingRoom";
 import { extendedCatalog } from "./catalog/extended";
 import { professionalCatalog } from "./catalog/professional";
+import { scenariosCatalog } from "./catalog/scenarios";
+import { visualVariations } from "./catalog/visualVariations";
 import { polyHavenCatalog } from "./catalog/polyhaven";
 
 /* =========================================
@@ -102,6 +104,8 @@ export function hasRealisticModel(definition: FurnitureDefinition): boolean {
 ========================================= */
 
 const catalogSources = [
+  { name: "Variações humanizadas", items: visualVariations },
+  { name: "Cenários", items: scenariosCatalog },
   {
     name: "Poly Haven",
     items: polyHavenCatalog,

@@ -1,6 +1,9 @@
+import { variationImage } from "./variationImages";
+import { isDetailedCar, vehicleCanvas } from "./catalog/vehicleArt";
 import { memo, useEffect, useRef, useState } from "react";
 import {
   Circle,
+  Ellipse,
   Group,
   Image as KonvaImage,
   Line,
@@ -9,6 +12,7 @@ import {
 } from "react-konva";
 import type Konva from "konva";
 import type { FurnitureInstance } from "../../types";
+import { sceneParts } from "./catalog/sceneGeometry";
 import { getDefinition } from "./catalog";
 import { activeProject, usePlanStore } from "../../store";
 import { defaultFurnitureLayer, isEntityLocked } from "../layers/layerModel";
@@ -31,6 +35,8 @@ const Drawing = memo(function Drawing({ item }: { item: FurnitureInstance }) {
     2,
     1,
   );
+  if (isDetailedCar(item.definitionId)) return <KonvaImage image={vehicleCanvas(item.definitionId,item.color)} x={-w/2} y={-h/2} width={w} height={h}/>;
+  if (definition?.category === "Cenários") return <>{sceneParts(item.definitionId,item.color,item.secondaryColor).map((p,i)=>p.round ? <Ellipse key={i} x={p.x*w} y={p.z*h} radiusX={p.w*w/2} radiusY={p.d*h/2} fill={p.color}/> : <Rect key={i} x={(p.x-p.w/2)*w} y={(p.z-p.d/2)*h} width={p.w*w} height={p.d*h} fill={p.color}/>)}</>;
   if (item.customProperties?.planned === true) {
     const modules = safeCount(
         item.customProperties?.modules ?? doors,
@@ -826,7 +832,7 @@ export const Furniture2D = memo(function Furniture2D({
           fill="rgba(0,0,0,0.001)"
         />
         <Group listening={false}>
-          {mode === "humanized" && item.customProperties?.planned !== true ? (
+          {mode === "humanized" && definition?.category !== "Cenários" && item.customProperties?.planned !== true && (!item.definitionId.startsWith("arq-") || !!variationImage(item)) ? (
             <HumanizedDrawing item={item} src={src} />
           ) : (
             <Drawing item={item} />

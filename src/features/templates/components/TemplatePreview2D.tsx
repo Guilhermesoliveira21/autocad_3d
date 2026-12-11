@@ -1,3 +1,4 @@
+import { shapePieces, shapeArea, shapeLabel } from "../../geometry/roomShape";
 import { memo, useId, useMemo } from "react";
 import { getDefinition } from "@/features/furniture/catalog";
 import type { Project } from "@/types";
@@ -72,13 +73,7 @@ function Floor({ room, id }: { room: Room; id: string }) {
           )}
         </pattern>
       </defs>
-      <rect
-        x={room.x}
-        y={room.y}
-        width={room.width}
-        height={room.length}
-        fill={`url(#${id})`}
-      />
+      {shapePieces(room).map((p,i)=><rect key={i} x={p.x} y={p.y} width={p.width} height={p.length} fill={`url(#${id})`}/>)}
     </g>
   );
 }
@@ -629,8 +624,7 @@ export const TemplatePreview2D = memo(function TemplatePreview2D({
           room.name.length > maxChars
             ? `${room.name.slice(0, Math.max(1, maxChars - 1)).trim()}…`
             : room.name;
-        const x = room.x + room.width / 2,
-          y = room.y + room.length / 2;
+        const {x,y}=shapeLabel(room);
         return (
           <g key={room.id} pointerEvents="none">
             <text
@@ -664,7 +658,7 @@ export const TemplatePreview2D = memo(function TemplatePreview2D({
                   strokeWidth: size * 0.15,
                 }}
               >
-                {areaFormat.format(room.width * room.length)} m²
+                {areaFormat.format(shapeArea(room))} m²
               </text>
             )}
           </g>

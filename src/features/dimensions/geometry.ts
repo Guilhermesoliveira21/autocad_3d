@@ -1,3 +1,4 @@
+import { shapeArea, shapePerimeter } from "../geometry/roomShape";
 import type { DimensionSettings, Point, Room } from "../../types";
 
 /* =========================================
@@ -270,15 +271,8 @@ export const angleBetweenSegments = (
    ROOM CALCULATIONS
 ========================================= */
 
-export const roomArea = (room: Pick<Room, "width" | "length">): number =>
-  isValidDimension(room.width) && isValidDimension(room.length)
-    ? room.width * room.length
-    : 0;
-
-export const roomPerimeter = (room: Pick<Room, "width" | "length">): number =>
-  isValidDimension(room.width) && isValidDimension(room.length)
-    ? 2 * (room.width + room.length)
-    : 0;
+export const roomArea = (room: Pick<Room, "width" | "length" | "cutouts">): number => shapeArea({...room,x:0,y:0});
+export const roomPerimeter = (room: Pick<Room, "width" | "length" | "cutouts">): number => shapePerimeter({...room,x:0,y:0});
 
 export const roomDiagonal = (room: Pick<Room, "width" | "length">): number =>
   isValidDimension(room.width) && isValidDimension(room.length)
@@ -293,7 +287,7 @@ export const roomCenter = (
 });
 
 export const roomVolume = (
-  room: Pick<Room, "width" | "length">,
+  room: Pick<Room, "width" | "length" | "cutouts">,
   height: number,
 ): number => (isValidDimension(height) ? roomArea(room) * height : 0);
 

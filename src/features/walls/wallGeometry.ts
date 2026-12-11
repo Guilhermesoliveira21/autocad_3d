@@ -1,4 +1,10 @@
-import type { Point, Project, Wall } from "../../types";
+import type {
+  OffsetPreview,
+  OffsetSettings,
+  Point,
+  Project,
+  Wall,
+} from "../../types";
 
 /* =========================================
    TYPES
@@ -147,6 +153,51 @@ export const calculateWallCenter = (
   x: (wall.start.x + wall.end.x) / 2,
   y: (wall.start.y + wall.end.y) / 2,
 });
+
+/* =========================================
+   CAD WALL OFFSET
+========================================= */
+
+/** Parallel translation in metres, on a drawing plane with Y down. */
+export function calculateWallOffset(
+  wall: Wall,
+  point: Point,
+  settings: OffsetSettings,
+): OffsetPreview | null {
+  const length = calculateWallLength(wall);
+  if (
+    settings.mode !== "wall" ||
+    !Number.isFinite(length) ||
+    length < EPSILON ||
+    !Number.isFinite(settings.distance) ||
+    settings.distance <= 0 ||
+    !Number.isFinite(point.x) ||
+    !Number.isFinite(point.y) ||
+    !Number.isFinite(wall.thickness) ||
+    wall.thickness <= 0
+  )
+    return null;
+
+  const normal = calculateWallNormal(wall);
+  const signed = dot(subtract(point, wall.start), normal);
+  if (!Number.isFinite(signed) || Math.abs(signed) < EPSILON) return null;
+  const sign = signed > 0 ? 1 : -1;
+  // Both walls have the same thickness; face gap excludes both half-widths.
+  const displacement =
+    settings.distance + (settings.reference === "face" ? wall.thickness : 0);
+  const translation = multiply(normal, sign * displacement);
+  const start = add(wall.start, translation);
+  const end = add(wall.end, translation);
+  if (![start.x, start.y, end.x, end.y].every(Number.isFinite)) return null;
+  return {
+    sourceWallId: wall.id,
+    start,
+    end,
+    distance: settings.distance,
+    side: sign > 0 ? "right" : "left",
+    valid: true,
+  };
+}
 
 /* =========================================
    WALL LENGTH AND ANGLE
@@ -1037,4 +1088,135 @@ export function findClosedWallPolygons(walls: Wall[]): Point[][] {
   }
 
   return polygons;
+}
+
+
+/* CAD editing — all coordinates are world metres. */
+export type CadOperation = "trim" | "extend" | "join" | "break" | "mirror" | "array" | "rect-array" | "polar-array" | "chamfer" | "fillet";
+export type CadRequest = { operation: CadOperation; ids: string[]; points: Point[]; distance: number; count: number; rows: number; angle: number };
+export type CadResult = { project: Project; ids: string[] };
+const cadFail = (message: string): never => { throw new Error(message); };
+const cadPoint = (p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y);
+const cadParameter = (p: Point, w: Wall) => dot(subtract(p,w.start),subtract(w.end,w.start)) / dot(subtract(w.end,w.start),subtract(w.end,w.start));
+const cadStyle = (w: Wall) => { const {id: _id, name: _name, start: _start, end: _end, ...style} = w; return JSON.stringify(style); };
+export function cadEdit(project: Project, req: CadRequest, uid: () => string): CadResult {
+  const ids = [...new Set(req.ids)];
+  const walls = ids.map(id => project.walls.find(w=>w.id===id));
+  if (!walls.length || walls.some(w=>!w)) return cadFail("Selecione paredes válidas.");
+  const selected = walls as Wall[];
+  const locked = (entity: {layerId?: string}, fallback: string) => project.layers?.some(l=>l.id===(entity.layerId??fallback)&&l.locked) ?? false;
+  if (selected.some(w=>locked(w,"walls") || calculateWallLength(w)<MIN_WALL_LENGTH)) return cadFail("Parede bloqueada ou inválida.");
+  if (!req.points.every(cadPoint)) return cadFail("Pontos inválidos.");
+  const [a,b] = selected;
+  if(selected.length>500) return cadFail("Selecione até 500 paredes.");
+  const [p,q] = req.points;
+  const attachments = (w: Wall) => [...project.openings.filter(o=>o.wallId===w.id), ...project.electricalPoints.filter(o=>o.wallId===w.id)];
+  const attached = (w: Wall) => attachments(w).length>0;
+  let next = structuredClone(project);
+  let result: Wall[] = [];
+  const copy = (w: Wall,start:Point,end:Point) => ({...structuredClone(w),id:uid(),name:`${w.name} cópia`,start,end});
+  const replace = (w:Wall, pieces:Wall[]) => {
+    for (const o of attachments(w)) {
+      const isOpening = "sillHeight" in o;
+      const fallback = isOpening ? (o.kind === "door" ? "doors" : "windows") : (o.kind === "light" ? "lighting" : "electrical");
+      if (locked(o,fallback)) cadFail("Há um elemento vinculado em camada bloqueada.");
+      const center = add(w.start,multiply(subtract(w.end,w.start),o.offset));
+      const target = pieces.find(piece=>{
+        const t=cadParameter(center,piece), len=calculateWallLength(piece), half=o.width/2;
+        return Number.isFinite(t)&&projectPointToSegment(center,piece.start,piece.end).distance<=GEOMETRY_TOLERANCE && t*len>=half-GEOMETRY_TOLERANCE && (1-t)*len>=half-GEOMETRY_TOLERANCE;
+      });
+      if (!target) return cadFail("A operação cortaria uma abertura ou componente elétrico.");
+      const offset = cadParameter(center,target);
+      if (isOpening) next.openings=next.openings.map(x=>x.id===o.id?{...x,wallId:target.id,offset}:x);
+      else next.electricalPoints=next.electricalPoints.map(x=>x.id===o.id?{...x,wallId:target.id,offset}:x);
+    }
+  };
+  const requireTwo = () => {if(selected.length!==2) cadFail("Selecione exatamente duas paredes.");};
+  const remove = new Set<string>();
+  switch(req.operation) {
+    case "trim": case "extend": {
+      requireTwo(); if (req.operation === "trim" && !p) return cadFail("Clique no trecho da primeira parede.");
+      const hit=intersectLines(a.start,a.end,b.start,b.end); if(!hit) return cadFail("Paredes paralelas.");
+      const t=cadParameter(hit,a), u=cadParameter(hit,b);
+      if(u < -EPSILON || u > 1+EPSILON) return cadFail("A interseção não está na parede limite.");
+      let w:Wall;
+      if(req.operation==="trim") {
+        if(t<=EPSILON||t>=1-EPSILON) return cadFail("A interseção precisa estar dentro da parede.");
+        w=cadParameter(p,a)<t?{...a,start:hit}:{...a,end:hit};
+      } else {
+        if(t>=0&&t<=1) return cadFail("A parede já alcança o limite.");
+        w=t<0?{...a,start:hit}:{...a,end:hit};
+      }
+      replace(a,[w]);remove.add(a.id);result=[w];break;
+    }
+    case "break": {
+      if(selected.length!==1||!p) return cadFail("Selecione uma parede e clique no ponto de divisão.");
+      const hit=projectPointToSegment(p,a.start,a.end).point;
+      const first={...a,end:hit},second={...copy(a,hit,a.end),name:a.name+" — 2"};
+      replace(a,[first,second]);remove.add(a.id);result=[first,second];break;
+    }
+    case "join": {
+      requireTwo();
+      if(cadStyle(a)!==cadStyle(b)) return cadFail("As paredes precisam ter espessura, camada e acabamento iguais.");
+      if(dot(calculateWallDirection(a),calculateWallDirection(b))<0.999999) return cadFail("Use paredes colineares com o mesmo sentido.");
+      let w:Wall;
+      if(samePoint(a.end,b.start,GEOMETRY_TOLERANCE)) w={...a,end:b.end};
+      else if(samePoint(b.end,a.start,GEOMETRY_TOLERANCE)) w={...a,start:b.start};
+      else return cadFail("As extremidades precisam coincidir.");
+      replace(a,[w]);replace(b,[w]);remove.add(a.id);remove.add(b.id);result=[w];break;
+    }
+    case "mirror": {
+      if(!p||!q||pointDistance(p,q)<GEOMETRY_TOLERANCE) return cadFail("Defina dois pontos distintos do eixo.");
+      if(selected.some(attached)) return cadFail("Espelhamento de paredes com elementos vinculados ainda não disponível.");
+      const d=normalizeVector(subtract(q,p));
+      const reflect=(x:Point)=>add(p,subtract(multiply(d,2*dot(subtract(x,p),d)),subtract(x,p)));
+      result=selected.map(w=>({...copy(w,reflect(w.start),reflect(w.end)),faceMaterials:w.faceMaterials?{front:w.faceMaterials.back,back:w.faceMaterials.front}:undefined,baseboards:w.baseboards?{front:w.baseboards.back,back:w.baseboards.front}:undefined}));break;
+    }
+    case "array": case "rect-array": case "polar-array": {
+      if(!Number.isInteger(req.count)||req.count<2||req.count>50||!Number.isInteger(req.rows)||req.rows<1||req.rows>20) return cadFail("Quantidade inválida (2 a 50 colunas; 1 a 20 linhas).");
+      if(selected.some(attached)) return cadFail("Matriz de paredes com elementos vinculados ainda não disponível.");
+      if(selected.length*req.count*(req.operation==="rect-array"?req.rows:1)>500)return cadFail("Limite de 500 paredes na matriz.");
+      if(req.operation==="polar-array") {
+        if(!p||!Number.isFinite(req.angle)||Math.abs(req.angle)<EPSILON||Math.abs(req.angle)>360) return cadFail("Informe centro e ângulo total válido.");
+        for(let i=1;i<req.count;i++) {const rad=req.angle*Math.PI/180*i/(Math.abs(req.angle)===360?req.count:req.count-1); const rotate=(x:Point)=>{const d=subtract(x,p);return add(p,{x:d.x*Math.cos(rad)-d.y*Math.sin(rad),y:d.x*Math.sin(rad)+d.y*Math.cos(rad)});};for(const w of selected) result.push(copy(w,rotate(w.start),rotate(w.end)));}
+      } else {
+        if(!p||!q||pointDistance(p,q)<GEOMETRY_TOLERANCE||!Number.isFinite(req.distance)||req.distance<=0) return cadFail("Defina direção e espaçamento positivos.");
+        const d=normalizeVector(subtract(q,p)), n={x:-d.y,y:d.x};
+        for(let row=0;row<(req.operation==="rect-array"?req.rows:1);row++) for(let col=0;col<req.count;col++) {if(!row&&!col)continue;const delta=add(multiply(d,col*req.distance),multiply(n,row*req.distance));for(const w of selected)result.push(copy(w,add(w.start,delta),add(w.end,delta)));}
+      }
+      break;
+    }
+    case "chamfer": case "fillet": {
+      requireTwo(); if(!Number.isFinite(req.distance)||req.distance<=0) return cadFail("Informe uma distância ou raio positivo.");
+      const hit=intersectLines(a.start,a.end,b.start,b.end);
+      if(!hit) return cadFail("Paredes paralelas.");
+      const endpoint=(w:Wall)=>samePoint(w.start,hit,GEOMETRY_TOLERANCE)?"start":samePoint(w.end,hit,GEOMETRY_TOLERANCE)?"end":null;
+      const ea=endpoint(a), eb=endpoint(b);if(!ea||!eb)return cadFail("Selecione duas paredes com uma quina comum.");
+      if(project.walls.some(w=>!ids.includes(w.id)&&projectPointToSegment(hit,w.start,w.end).distance<=GEOMETRY_TOLERANCE)) return cadFail("Quina compartilhada por outras paredes.");
+      const da=normalizeVector(subtract(a[ea==="start"?"end":"start"],hit)),db=normalizeVector(subtract(b[eb==="start"?"end":"start"],hit));
+      const theta=Math.acos(clamp(dot(da,db),-1,1));if(theta<0.01||theta>Math.PI-0.01)return cadFail("Ângulo inválido.");
+      const dist=req.operation==="fillet"?req.distance/Math.tan(theta/2):req.distance;
+      if(dist>=Math.min(calculateWallLength(a),calculateWallLength(b))-MIN_WALL_LENGTH) return cadFail("Distância maior que a quina disponível.");
+      const pa=add(hit,multiply(da,dist)),pb=add(hit,multiply(db,dist));
+      const wa={...a,[ea]:pa},wb={...b,[eb]:pb};replace(a,[wa]);replace(b,[wb]);remove.add(a.id);remove.add(b.id);result=[wa,wb];
+      if(req.operation==="chamfer")result.push(copy(a,pa,pb));
+      else {
+        const center=add(hit,multiply(normalizeVector(add(da,db)),req.distance/Math.sin(theta/2)));
+        const startAngle=Math.atan2(pa.y-center.y,pa.x-center.x),endAngle=Math.atan2(pb.y-center.y,pb.x-center.x);
+        const sweep=Math.atan2(Math.sin(endAngle-startAngle),Math.cos(endAngle-startAngle));
+        // Segments are intentional: the current project schema has no arc walls.
+        const count=Math.min(24,Math.max(1,Math.ceil(Math.abs(sweep)*req.distance/0.25)));
+        let previous=pa;
+        for(let i=1;i<=count;i++){const angle=startAngle+sweep*i/count;const point=i===count?pb:add(center,{x:Math.cos(angle)*req.distance,y:Math.sin(angle)*req.distance});result.push(copy(a,previous,point));previous=point;}
+      }break;
+    }
+  }
+  if(result.length>500) return cadFail("Limite de 500 paredes por operação.");
+  next.walls=next.walls.filter(w=>!remove.has(w.id));
+  for(const w of result){
+    const error=validateWallGeometry(next,w);if(error) return cadFail(error);
+    if(next.walls.some(x=>(samePoint(x.start,w.start,GEOMETRY_TOLERANCE)&&samePoint(x.end,w.end,GEOMETRY_TOLERANCE))||(samePoint(x.start,w.end,GEOMETRY_TOLERANCE)&&samePoint(x.end,w.start,GEOMETRY_TOLERANCE)))) return cadFail("A operação criaria uma parede duplicada.");
+    next.walls.push(w);
+  }
+  return {project:next,ids:result.map(w=>w.id)};
 }

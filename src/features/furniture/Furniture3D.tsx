@@ -1,3 +1,7 @@
+import { SceneModel } from "./components/SceneModel";
+import { shapePieces } from "../geometry/roomShape";
+import { VerticalGeometry } from "../vertical/VerticalGeometry";
+import { vertical, openingsFor, type Rectangle } from "../vertical/model";
 import {
   createContext,
   Suspense,
@@ -32,6 +36,7 @@ import {
   PCFShadowMap,
   CanvasTexture,
   BoxGeometry,
+  PlaneGeometry,
   Color,
   Object3D,
   RepeatWrapping,
@@ -86,6 +91,7 @@ import { FurnitureGLTF } from "./components/FurnitureGLTF";
 import { FurnitureProcedural3D } from "./components/FurnitureProcedural3D";
 import { PlannedFurniturePlacementPreview } from "../custom-furniture/components/PlannedFurniturePlacementPreview";
 import { defaultFurnitureLayer, isEntityVisible } from "../layers/layerModel";
+import { AreaGround3D } from "../areas/AreaGround3D";
 import { calculateProjectBounds } from "../geometry/projectBounds";
 import { SceneCameraController } from "../editor3d/components/SceneCameraController";
 import { ScenePerformanceMonitor } from "../editor3d/components/ScenePerformanceMonitor";
@@ -178,9 +184,10 @@ function PolygonFloor({ points }: { points: Point[] }) {
   );
 }
 function RoomFloor({
-  room,
+  room, holes = [],
 }: {
   room: ReturnType<typeof activeProject>["rooms"][number];
+  holes?: Rectangle[];
 }) {
   const selected = usePlanStore(
       (state) =>
@@ -246,10 +253,12 @@ function RoomFloor({
   }, [room.floorFinish, room.width, room.length]);
   useEffect(() => () => texture?.dispose(), [texture]);
   const polished = /polido/i.test(room.floorFinish?.finish ?? "");
-  return (
-    <mesh
+  const pieces=useMemo(()=>shapePieces(room,holes).map(r=>{const geometry=new PlaneGeometry(r.width,r.length);const uv=geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,(r.x-room.x+uv.getX(i)*r.width)/room.width,1-(r.y-room.y+(1-uv.getY(i))*r.length)/room.length);return {r,geometry};}),[room,holes]);
+  useEffect(()=>()=>pieces.forEach(p=>p.geometry.dispose()),[pieces]);
+  return <>{pieces.map(({r,geometry},i)=>(
+    <mesh key={i} geometry={geometry}
       receiveShadow
-      position={[room.x + room.width / 2, 0.001, room.y + room.length / 2]}
+      position={[r.x + r.width / 2, 0.001, r.y + r.length / 2]}
       rotation={[-Math.PI / 2, 0, 0]}
       onClick={(event) => {
         event.stopPropagation();
@@ -261,7 +270,6 @@ function RoomFloor({
       }}
       onPointerOut={() => setHovered(false)}
     >
-      <planeGeometry args={[room.width, room.length]} />
       <meshPhysicalMaterial
         map={texture}
         color={room.floorFinish ? "#ffffff" : room.color}
@@ -273,7 +281,7 @@ function RoomFloor({
       />
       {selected && <Edges color="#1ac58b" lineWidth={2} />}
     </mesh>
-  );
+  ))}</>;
 }
 function FurnitureModel({
   item,
@@ -324,6 +332,7 @@ function FurnitureModel({
     onDraggingChange,
   });
   const proceduralContent = (() => {
+    if (definition?.category === "Cenários") return <SceneModel item={item}/>;
     if (item.customProperties?.planned === true)
       return (
         <PlannedFurnitureGeometry
@@ -1872,6 +1881,8 @@ export function Editor3DInteractive() {
       textures: 0,
       geometries: 0,
     });
+  const building = useMemo(()=>vertical(project),[project]);
+  const floorHoles = useMemo(()=>openingsFor(building,building.activeId),[building]);
   const bounds = useMemo(() => calculateProjectBounds(project), [project]),
     inferredPolygons = useMemo(
       () => findClosedWallPolygons(project.walls),
@@ -1942,12 +1953,14 @@ export function Editor3DInteractive() {
             infiniteGrid
           />
         )}
-        {!project.rooms.length &&
+        <AreaGround3D project={project} floorId={building.activeId}/>
+        <VerticalGeometry model={building} floorId={building.activeId}/>
+        {!project.rooms.length && !floorHoles.length &&
           inferredPolygons.map((points, index) => (
             <PolygonFloor key={index} points={points} />
           ))}
         {project.rooms.map((room) => (
-          <RoomFloor key={room.id} room={room} />
+          <RoomFloor key={room.id} room={room} holes={floorHoles} />
         ))}
         {project.walls.map((wall) => (
           <WallWithOpenings
@@ -2086,6 +2099,8 @@ export function Editor3D() {
     visibleProject3D(activeProject(state)),
   );
   const dimensionSettings = usePlanStore((s) => s.dimensionSettings);
+  const building = useMemo(()=>vertical(project),[project]);
+  const floorHoles = useMemo(()=>openingsFor(building,building.activeId),[building]);
   const inferredPolygons = findClosedWallPolygons(project.walls);
   const bounds = calculateProjectBounds(project);
   const quality = usePlanStore((state) => state.graphicsQuality);
@@ -2111,12 +2126,14 @@ export function Editor3D() {
           fadeDistance={28}
           infiniteGrid
         />
-        {!project.rooms.length &&
+        <AreaGround3D project={project} floorId={building.activeId}/>
+        <VerticalGeometry model={building} floorId={building.activeId}/>
+        {!project.rooms.length && !floorHoles.length &&
           inferredPolygons.map((points, index) => (
             <PolygonFloor key={index} points={points} />
           ))}
         {project.rooms.map((room) => (
-          <RoomFloor key={room.id} room={room} />
+          <RoomFloor key={room.id} room={room} holes={floorHoles} />
         ))}
         {project.walls.map((w) => (
           <WallWithOpenings
