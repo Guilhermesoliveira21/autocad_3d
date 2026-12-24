@@ -1,3 +1,4 @@
+import { layoutModules } from '../utils/layoutEngine'
 import { useEffect, useState } from 'react'
 import { Edges } from '@react-three/drei'
 import type { PlannedFurnitureConfig } from '@/types'
@@ -15,8 +16,10 @@ export function PlannedFurniturePlacementPreview({ config, onPlace, onCancel }: 
       <planeGeometry args={[200, 200]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/>
     </mesh>
     <group position={[position.x, config.elevation, position.z]}>
-      <PlannedFurnitureGeometry config={config}/>
-      <mesh position={[0, config.height / 2, 0]}><boxGeometry args={[config.width + .04, config.height + .04, config.depth + .04]}/><meshBasicMaterial color="#19a875" transparent opacity={.08} depthWrite={false}/><Edges color="#19a875" lineWidth={2}/></mesh>
+      {layoutModules(config).map(part=><group key={part.key} position={[part.x,0,part.y]} rotation={[0,-part.rotation*Math.PI/180,0]}>
+        <PlannedFurnitureGeometry config={part.config}/>
+        <mesh position={[0,part.config.height/2,0]}><boxGeometry args={[part.config.width+.04,part.config.height+.04,part.config.depth+.04]}/><meshBasicMaterial color="#19a875" transparent opacity={.08} depthWrite={false}/><Edges color="#19a875" lineWidth={2}/></mesh>
+      </group>)}
     </group>
   </group>
 }

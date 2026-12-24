@@ -224,7 +224,7 @@ export type PlannedShelf = { id: string; bay: number; height: number };
 export type PlannedPart = { id: string; name: string; kind: "panel" | "shelf" | "divider" | "door" | "drawer"; x: number; y: number; z: number; width: number; height: number; depth: number };
 export type PlannedFurnitureConfig = {
   freeParts?: PlannedPart[];
-  placementLayout?: { shape: "I" | "L" | "U"; main: number; left: number; right: number };
+  placementLayout?: { shape: "I" | "L" | "U"; main: number; left: number; right: number; overrides?: Record<string, { width?: number; height?: number; doors?: number; drawers?: number; shelves?: number }> };
   interiorShelves?: PlannedShelf[];
   definitionId: string;
   name: string;

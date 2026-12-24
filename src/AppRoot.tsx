@@ -1,3 +1,4 @@
+import { importExchangeService } from './features/import-export/services/ImportExchangeService';
 import { shapeArea, shapePerimeter } from "./features/geometry/roomShape";
 import { VerticalPanel } from "./features/vertical/VerticalPanel";
 import { vertical, type VerticalPlacement } from "./features/vertical/model";
@@ -59,7 +60,6 @@ import {
 } from "./features/floors/floorCatalog";
 import { plannedConfigFromItem } from "./features/custom-furniture/utils/plannedConfig";
 import { activeProject, usePlanStore } from "./store";
-import type { Project } from "./types";
 import { Logo } from "./shared/components/brand/Logo";
 import { SaveAsTemplateDialog } from "./features/templates/components/SaveAsTemplateDialog";
 import { LayersPanel } from "./features/layers/components/LayersPanel";
@@ -328,7 +328,7 @@ export default function AppRoot({
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing || document.querySelector(".planned-configurator")) return;
       if(presentation){if(e.key==="Escape"){e.preventDefault();setPresentation(false);}return;}
       if (
         projectsOpen ||
@@ -431,23 +431,19 @@ export default function AppRoot({
     a.href = URL.createObjectURL(blob);
     a.download = `${project.name.replace(/\s+/g, "-").toLowerCase()}.json`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     notify("Backup JSON exportado");
   };
   const importProject = async (file?: File) => {
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text()) as Project;
-      if (
-        !data.name ||
-        !Array.isArray(data.walls) ||
-        !Array.isArray(data.rooms)
-      )
-        throw Error();
-      store.importProject(data);
+      const { project: imported } = await importExchangeService.importProject(file);
+      store.importProject(imported);
+      const id=usePlanStore.getState().activeProjectId;
+      if(id&&onViewChange)navigate(paths.editor(id,view),{replace:true});
       notify("Projeto importado com sucesso");
-    } catch {
-      notify("Arquivo de projeto inválido");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Arquivo de projeto inválido");
     }
   };
   const canCad = view === "2d" && !presentation && !electricalMode && !store.interactionSnapshot && !verticalPlacement;

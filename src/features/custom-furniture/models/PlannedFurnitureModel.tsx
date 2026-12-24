@@ -1,5 +1,5 @@
 import { defaultShelves, cabinetInterior } from '../utils/interiorLayout'
-import { createContext, useContext, useRef, useMemo, useEffect } from 'react'
+import { createContext, useContext, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { CanvasTexture, SRGBColorSpace, DoubleSide, type Group } from 'three'
@@ -9,26 +9,34 @@ import { plannedHandleVariant, plannedMaterialAppearance } from '../utils/planne
 type Vec3=[number,number,number]
 const StructureMaterial=createContext('MDF branco')
 
+// Three bounded shared textures, rather than allocating a canvas/GPU texture for each board.
+const textures=new Map<string,CanvasTexture>()
+function panelTexture(name:string){
+  const kind=/granito/i.test(name)?'granite':/mármore/i.test(name)?'marble':/freij|carvalho|nogueira|madeira|amadeirado/i.test(name)?'wood':null
+  if(!kind)return null
+  const cached=textures.get(kind);if(cached)return cached
+  if(typeof document==='undefined')return null
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=1024
+  const ctx=canvas.getContext('2d');if(!ctx)return null
+  const img=ctx.createImageData(canvas.width,canvas.height)
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+    const phase=x*.032+Math.sin(y*.011)*1.8+Math.sin(y*.0045)*3
+    const wave=Math.sin(phase),fine=Math.sin(x*.45+Math.sin(y*.02)*2)
+    const vein=Math.pow(Math.abs(Math.sin(x*.018+y*.0095+Math.sin(y*.0125)*1.3)),28)
+    const noise=(Math.sin(x*127.1+y*311.7)*43758.5453)%1
+    const v=kind==='wood'?232+wave*12+fine*7+noise*3:kind==='granite'?228-Math.abs(fine)*25+noise*12:248-vein*85
+    const i=(y*canvas.width+x)*4;img.data[i]=v;img.data[i+1]=v;img.data[i+2]=v;img.data[i+3]=255
+  }
+  ctx.putImageData(img,0,0);const map=new CanvasTexture(canvas);map.colorSpace=SRGBColorSpace;map.anisotropy=8
+  textures.set(kind,map);return map
+}
+
 function Panel({position,scale,color,material}:{position:Vec3;scale:Vec3;color:string;material?:string}) {
   const inherited=useContext(StructureMaterial),finish=plannedMaterialAppearance(material??inherited,color),transparent=finish.opacity<1
+  if(!scale.every(v=>Number.isFinite(v)&&v>0))return null
   const radius=Math.min(.0008,Math.min(...scale)*.1)
   const name=material??inherited
-  const texture=useMemo(()=>{
-    const stone=/mármore|granito/i.test(name),wood=/freij|carvalho|nogueira|madeira|amadeirado/i.test(name)
-    if(!stone&&!wood)return null
-    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512
-    const ctx=canvas.getContext('2d');if(!ctx)return null
-    const img=ctx.createImageData(256,512)
-    for(let y=0;y<512;y++)for(let x=0;x<256;x++){
-      const wave=Math.sin(x*.055+Math.sin(y*.023)*1.8+Math.sin(y*.009)*3)
-      const fine=Math.sin(x*.55+Math.sin(y*.04)*2)
-      const vein=Math.pow(Math.abs(Math.sin(x*.035+y*.019+Math.sin(y*.025)*1.3)),28)
-      const v=stone?248-vein*85-(name.toLowerCase().includes('granito')?Math.abs(fine)*30:0):225+wave*17+fine*8
-      const i=(y*256+x)*4;img.data[i]=v;img.data[i+1]=v;img.data[i+2]=v;img.data[i+3]=255
-    }
-    ctx.putImageData(img,0,0);const map=new CanvasTexture(canvas);map.colorSpace=SRGBColorSpace;map.anisotropy=8;return map
-  },[name])
-  useEffect(()=>()=>texture?.dispose(),[texture])
+  const texture=panelTexture(name)
   return <RoundedBox castShadow receiveShadow position={position} args={scale} radius={radius} smoothness={3}><meshPhysicalMaterial color={finish.color} map={texture} roughness={finish.roughness} metalness={finish.metalness} transmission={finish.transmission} transparent={transparent} opacity={finish.opacity} thickness={Math.max(.01,scale[2])} clearcoat={/laca|vidro|espelho/i.test(material??inherited)?.55:.08} clearcoatRoughness={.18} side={DoubleSide}/></RoundedBox>
 }
 
@@ -40,7 +48,7 @@ function Handle({config,position,vertical=true,length=.24}:{config:PlannedFurnit
   if(variant==='recessed')return <mesh position={position}><boxGeometry args={vertical?[.022,length*.55,.009]:[length*.55,.022,.009]}/><meshStandardMaterial color="#303634" roughness={.5} metalness={.25}/></mesh>
   if(variant==='profile')return <mesh castShadow position={position}><boxGeometry args={vertical?[.018,length,.025]:[length,.018,.025]}/><meshStandardMaterial color={finish.color} roughness={finish.roughness} metalness={finish.metalness}/></mesh>
   if(variant==='loop')return <group position={position} rotation={vertical?[0,0,Math.PI/2]:[0,0,0]}><mesh castShadow rotation={[0,Math.PI/2,0]}><torusGeometry args={[length*.32,.012,10,24,Math.PI]}/><meshStandardMaterial color={finish.color} roughness={finish.roughness} metalness={finish.metalness}/></mesh></group>
-  return <group position={position} rotation={vertical?[0,0,0]:[0,0,Math.PI/2]}><mesh castShadow rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[.011,.011,length,12]}/><meshStandardMaterial color={finish.color} roughness={finish.roughness} metalness={finish.metalness}/></mesh>{[-1,1].map(side=><mesh key={side} position={[0,side*length*.42,-.018]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[.008,.008,.038,10]}/><meshStandardMaterial color={finish.color} roughness={finish.roughness} metalness={finish.metalness}/></mesh>)}</group>
+  return <group position={position} rotation={vertical?[0,0,0]:[0,0,Math.PI/2]}><mesh castShadow><cylinderGeometry args={[.006,.006,length,16]}/><meshStandardMaterial color={finish.color} roughness={finish.roughness} metalness={finish.metalness}/></mesh>{[-1,1].map(side=><mesh key={side} position={[0,side*length*.42,-.018]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[.006,.006,.028,12]}/><meshStandardMaterial color={finish.color} roughness={finish.roughness} metalness={finish.metalness}/></mesh>)}</group>
 }
 
 function DoorPanel({x,width,config,index,onToggle}:{x:number;width:number;config:PlannedFurnitureConfig;index:number;onToggle?:()=>void}) {
@@ -66,6 +74,20 @@ function Drawer({config,index,count,onToggle}:{config:PlannedFurnitureConfig;ind
   </group>
 }
 
+function FreeFront({part,config,index,onToggle}:{part:NonNullable<PlannedFurnitureConfig['freeParts']>[number];config:PlannedFurnitureConfig;index:number;onToggle?:()=>void}) {
+  const group=useRef<Group>(null),door=part.kind==='door',side=index%2===0?1:-1
+  const pivot=door?part.x-side*part.width/2:part.x
+  useFrame((_,delta)=>{
+    if(!group.current)return
+    if(door)group.current.rotation.y+=(-side*config.doorOpen*Math.PI/180-group.current.rotation.y)*Math.min(1,delta*8)
+    else group.current.position.z+=(part.z+config.drawerOpen*config.depth*.65-group.current.position.z)*Math.min(1,delta*8)
+  })
+  return <group position={[pivot,part.y,part.z]} ref={group} onClick={event=>{if(onToggle){event.stopPropagation();onToggle()}}}>
+    <Panel position={[door?side*part.width/2:0,0,0]} scale={[part.width,part.height,part.depth]} color={config.doorColor} material={config.doorMaterial??config.material}/>
+    <Handle config={config} position={[door?side*(part.width-Math.min(.04,part.width*.2)):0,0,part.depth/2+.02]} vertical={door} length={Math.min(.16,(door?part.height:part.width)*.6)}/>
+  </group>
+}
+
 export function PlannedFurnitureGeometry({config,onToggleDoors,onToggleDrawers}:{config:PlannedFurnitureConfig;onToggleDoors?:()=>void;onToggleDrawers?:()=>void}) {
   const layout=cabinetInterior(config), {t,innerW,plinth,h,drawerH,upperH}=layout
   const {doors:doorCount,drawers:drawerCount,dividers:dividerCount,width:compW}=layout
@@ -79,13 +101,13 @@ export function PlannedFurnitureGeometry({config,onToggleDoors,onToggleDrawers}:
     {[t/2,h-t/2].map(y=><Panel key={y} position={[0,y,z]} scale={[innerW,t,bodyD]} color={config.color}/>)}
     <Panel position={[0,h/2,-config.depth/2+back/2]} scale={[innerW,h-2*t,back]} color={config.color}/>
     {drawerCount>0&&doorCount>0&&<Panel position={[0,drawerH+t/2,z+back/2]} scale={[innerW,t,insideD]} color={config.color}/>}
-    {upperH>2*t&&compW>0&&Array.from({length:dividerCount},(_,i)=><Panel key={`d-${i}`} position={[-innerW/2+compW*(i+1)+t*(i+.5),drawerH+upperH/2,z+back/2]} scale={[t,upperH-2*t,insideD]} color={config.color}/>)}
+    {upperH>2*t&&compW>0&&Array.from({length:dividerCount},(_,i)=><Panel key={`d-${i}`} position={[-innerW/2+compW*(i+1)+t*(i+.5),(layout.bottom+layout.top)/2,z+back/2]} scale={[t,layout.top-layout.bottom,insideD]} color={config.color}/>)}
     {upperH>2*t&&compW>0&&(config.interiorShelves??defaultShelves(config)).filter(p=>p.bay>=0&&p.bay<layout.bays&&p.height>=t/2&&p.height<=layout.top-layout.bottom-t/2).map(p=><Panel key={p.id} position={[-innerW/2+compW/2+p.bay*(compW+t),layout.bottom+p.height,z+back/2-.0025]} scale={[compW,t,Math.max(.001,insideD-.005)]} color={config.color}/>)}
     <group position={[0,drawerH,0]}>{Array.from({length:doorCount},(_,index)=><DoorPanel key={index} x={-config.width/2+.001+doorWidth*(index+.5)} width={doorWidth} config={local} index={index} onToggle={onToggleDoors}/>)}</group>
     {Array.from({length:drawerCount},(_,index)=><Drawer key={index} config={{...config,height:drawerH,panelThickness:t}} index={index} count={drawerCount} onToggle={onToggleDrawers}/>)}
     </group>
   </>
-  if(config.freeParts!==undefined)return <StructureMaterial.Provider value={config.material}><group>{config.freeParts.filter(p=>[p.width,p.height,p.depth].every(v=>Number.isFinite(v)&&v>0)).map(p=><Panel key={p.id} position={[p.x,p.y,p.z]} scale={[p.width,p.height,p.depth]} color={p.kind==='door'||p.kind==='drawer'?config.doorColor:config.color} material={p.kind==='door'||p.kind==='drawer'?config.doorMaterial:config.material}/>)}</group></StructureMaterial.Provider>
+  if(config.freeParts!==undefined)return <StructureMaterial.Provider value={config.material}><group>{config.freeParts.filter(p=>[p.width,p.height,p.depth].every(v=>Number.isFinite(v)&&v>0)).map((p,index)=>p.kind==='door'||p.kind==='drawer'?<FreeFront key={p.id} part={p} config={config} index={config.freeParts!.slice(0,index).filter(q=>q.kind==='door').length} onToggle={p.kind==='door'?onToggleDoors:onToggleDrawers}/>:<Panel key={p.id} position={[p.x,p.y,p.z]} scale={[p.width,p.height,p.depth]} color={config.color} material={config.material}/>)}</group></StructureMaterial.Provider>
   let content=carcass
   if(config.definitionId==='planned-countertop')content=<><Panel position={[0,config.height,0]} scale={[config.width,Math.max(.035,t*2),config.depth]} color={config.color}/>{[-.46,.46].flatMap(x=>[-.42,.42].map(z=><Panel key={`${x}-${z}`} position={[x*config.width,config.height/2,z*config.depth]} scale={[t*2,config.height,t*2]} color={config.doorColor}/>))}</>
   if(config.definitionId==='planned-countertop-l')content=<>{carcass}<group position={[config.width/2-config.depth/2,0,config.depth/2]} rotation={[0,Math.PI/2,0]}><Panel position={[0,config.height,0]} scale={[config.depth,Math.max(.035,t*2),config.width*.55]} color={config.color}/></group></>

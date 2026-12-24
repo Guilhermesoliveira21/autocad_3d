@@ -1,4 +1,4 @@
-import { layoutPositions } from './features/custom-furniture/utils/freeParts'
+import { layoutModules } from './features/custom-furniture/utils/layoutEngine'
 import { shapeContains, shapeLabel } from "./features/geometry/roomShape";
 import { validArea, areaFromDrag } from "./features/areas/model";
 import type { Area } from "./types";
@@ -1132,7 +1132,7 @@ export const usePlanStore = create<Store>()(
               customProperties: plannedProperties(config),
               layerId: p.activeLayerId ?? "planned",
             };
-            const batch = layoutPositions(config).map((pos,index) => ({...furniture,id:index===0?id:uid(),x:x+pos.x,y:y+pos.y,rotation:pos.rotation,roomId:project.rooms.find(r=>shapeContains(r,{x:x+pos.x,y:y+pos.y}))?.id??null,zIndex:p.furniture.length+index}));
+            const batch = layoutModules(config).map((pos,index) => ({...furniture,id:index===0?id:uid(),name:pos.config.name,width:pos.config.width,height:pos.config.height,depth:pos.config.depth,customProperties:plannedProperties(pos.config),x:x+pos.x,y:y+pos.y,rotation:pos.rotation,roomId:project.rooms.find(r=>shapeContains(r,{x:x+pos.x,y:y+pos.y}))?.id??null,zIndex:p.furniture.length+index}));
             return { ...p, furniture: [...p.furniture, ...batch] };
           });
           set({

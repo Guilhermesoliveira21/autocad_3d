@@ -4,15 +4,21 @@ import { ImportExchangeError } from '../domain/errors'
 
 const MAX_ENTITIES_PER_COLLECTION = 100_000
 const entitySchema = z.object({ id: z.string().min(1).max(256) }).passthrough()
+const positive = z.number().finite().positive()
+const coordinate = z.number().finite()
+const pointSchema = z.object({ x: coordinate, y: coordinate })
+const wallSchema = entitySchema.extend({ start: pointSchema, end: pointSchema, thickness: positive, height: positive })
+const roomSchema = entitySchema.extend({ x: coordinate, y: coordinate, width: positive, length: positive })
+const furnitureSchema = entitySchema.extend({ x: coordinate, y: coordinate, width: positive, depth: positive, height: positive, elevation: coordinate, rotation: coordinate, definitionId: z.string(), name: z.string(), color: z.string(), category: z.string(), material: z.string() })
 const layerSchema = entitySchema.extend({ name: z.string().min(1).max(256) })
 const projectSchema = z.object({
   id: z.string().min(1).max(256),
   name: z.string().min(1).max(500),
   createdAt: z.string().min(1).max(100),
   updatedAt: z.string().min(1).max(100),
-  walls: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION),
-  rooms: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION),
-  furniture: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
+  walls: z.array(wallSchema).max(MAX_ENTITIES_PER_COLLECTION),
+  rooms: z.array(roomSchema).max(MAX_ENTITIES_PER_COLLECTION),
+  furniture: z.array(furnitureSchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
   openings: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
   measurements: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
   electricalPoints: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
@@ -72,6 +78,6 @@ export function projectCounts(project: Project): Record<string, number> {
     medicoes: project.measurements?.length ?? 0,
     pontosEletricos: project.electricalPoints?.length ?? 0,
     camadas: project.layers?.length ?? 0,
-    pavimentos: project.vertical?.levels.length ?? 1,
+    pavimentos: project.vertical?.levels?.length ?? 1,
   }
 }

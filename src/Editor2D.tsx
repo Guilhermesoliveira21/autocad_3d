@@ -1,3 +1,4 @@
+import { layoutModules } from './features/custom-furniture/utils/layoutEngine';
 import { shapeArea, shapeEdges, shapeLabel, shapePieces, addShapeCut, shapeContains } from "./features/geometry/roomShape";
 import { vertical, stairSteps, stepOutline, openingsFor, floorContent, type VerticalPlacement } from "./features/vertical/model";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -771,46 +772,14 @@ export function Editor2D({
               opacity={floorHoverRoomId?.length ? 0.8 : 0.45}
               listening={false}
             >
-              <Rect
-                x={(-pendingPlannedFurniture.width * PPM) / 2}
-                y={(-pendingPlannedFurniture.depth * PPM) / 2}
-                width={pendingPlannedFurniture.width * PPM}
-                height={pendingPlannedFurniture.depth * PPM}
-                fill={pendingPlannedFurniture.color}
-                stroke={floorHoverRoomId ? "#2979ff" : "#d33"}
-                strokeWidth={2 / scale}
-                dash={[6 / scale, 3 / scale]}
-              />
-              {Array.from(
-                { length: Math.max(1, pendingPlannedFurniture.modules) - 1 },
-                (_, index) => (
-                  <Line
-                    key={index}
-                    points={[
-                      (-pendingPlannedFurniture.width * PPM) / 2 +
-                        ((pendingPlannedFurniture.width * PPM) /
-                          pendingPlannedFurniture.modules) *
-                          (index + 1),
-                      (-pendingPlannedFurniture.depth * PPM) / 2,
-                      (-pendingPlannedFurniture.width * PPM) / 2 +
-                        ((pendingPlannedFurniture.width * PPM) /
-                          pendingPlannedFurniture.modules) *
-                          (index + 1),
-                      (pendingPlannedFurniture.depth * PPM) / 2,
-                    ]}
-                    stroke={pendingPlannedFurniture.doorColor}
-                  />
-                ),
-              )}
-              <Text
-                x={(-pendingPlannedFurniture.width * PPM) / 2}
-                y={(pendingPlannedFurniture.depth * PPM) / 2 + 5}
-                width={pendingPlannedFurniture.width * PPM}
-                align="center"
-                text="Clique para posicionar"
-                fontSize={10 / scale}
-                fill={floorHoverRoomId ? "#245c9b" : "#b33"}
-              />
+              {layoutModules(pendingPlannedFurniture).map(part => (
+                <Group key={part.key} x={part.x*PPM} y={part.y*PPM} rotation={part.rotation}>
+                  <Rect x={-part.config.width*PPM/2} y={-part.config.depth*PPM/2}
+                    width={part.config.width*PPM} height={part.config.depth*PPM}
+                    fill={part.config.color} stroke="#2979ff" strokeWidth={2/scale} dash={[6/scale,3/scale]}/>
+                </Group>
+              ))}
+              <Text x={0} y={-25/scale} text="Clique para posicionar o conjunto" fontSize={12/scale} fill="#245c9b"/>
             </Group>
           )}
           {(showDetectedRooms || project.rooms.length === 0) && (

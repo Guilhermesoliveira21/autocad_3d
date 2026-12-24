@@ -1,5 +1,13 @@
 # Changelog
 
+## PRO 01 — 24/12/2026
+
+- Build TypeScript completo restaurado; correção de erros de importação e fluxo ativo JSON com validação geométrica básica.
+- Montagem de ambientes I/L/U com prévia, parâmetros por módulo e inserção em lote com undo.
+- Editor frontal de peças livres com arraste, redimensionamento, dimensões milimétricas e CSV individual e de todo o pavimento.
+- Geometria de móveis planejados na vista geral de pavimentos, texturas reutilizadas e projeções de peças na documentação.
+- Testes de integração e regressão; instalação, limitações e checklist em README_ARQPLAN_PRO_01.md.
+
 ## Em desenvolvimento — Landing comercial
 
 ### Adicionado

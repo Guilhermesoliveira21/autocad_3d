@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:core": "node --experimental-strip-types --test scripts/core-regression.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
