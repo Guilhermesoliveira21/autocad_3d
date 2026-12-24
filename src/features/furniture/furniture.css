@@ -524,3 +524,28 @@
 .workspace-dark .leftbar .furniture-groups summary, .workspace-dark .leftbar .catalog-count, .workspace-dark .leftbar .catalog-count small, .workspace-dark .leftbar .catalog-filters span { color: #d2e3d9; }
 .app-shell .leftbar .catalog-search input { color: #20352d; color-scheme: light; }
 .app-shell .leftbar .catalog-filters select { color-scheme: light; }
+
+/* Professional catalog: keep a single vertical workspace scroll. */
+.app-shell .leftbar .catalog-professional { overflow: visible; max-height: none; height: auto; min-width: 0; gap: 5px; }
+.catalog-pro-header { display: flex; flex-direction: column; gap: 3px; margin: 3px 0 7px; color: inherit; }
+.catalog-pro-header strong { font-size: 14px; }
+.catalog-pro-header small { font-size: 11px; opacity: .8; }
+.catalog-professional .category-chips { flex-wrap: wrap; overflow: visible; }
+.catalog-professional .category-chips button { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; min-height: 25px; }
+.catalog-professional .category-chips svg { width: 12px; height: 12px; }
+.catalog-pro-filter-panel { border: 1px solid var(--line, #dce4df); border-radius: 7px; padding: 7px; }
+.catalog-pro-filter-panel > summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; list-style: none; }
+.catalog-pro-filter-panel > summary svg { width: 15px; height: 15px; }
+.catalog-pro-filter-panel[open] > summary svg { transform: rotate(180deg); }
+.catalog-pro-reset { display: block; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; font-size: 11px; padding: 7px 0; }
+.app-shell .leftbar .catalog-professional .furniture-groups,
+.app-shell .leftbar .catalog-professional .furniture-grid { overflow: visible; max-height: none; height: auto; }
+.app-shell .leftbar .catalog-professional .furniture-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.app-shell .leftbar .catalog-professional .furniture-grid article { background: #fff; color: #192d25; min-width: 0; gap: 5px; padding: 7px; border-radius: 9px; }
+.app-shell .leftbar .catalog-professional .furniture-thumb { height: 110px; min-height: 110px; background: linear-gradient(155deg, #f8faf9, #e9eeeb); border-radius: 6px; }
+.app-shell .leftbar .catalog-professional .furniture-grid article b { color: #192d25; font-size: 12px; line-height: 1.35; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; display: block; -webkit-line-clamp: unset; max-height: none; }
+.app-shell .leftbar .catalog-professional .furniture-grid article .catalog-pro-dimensions { color: #3f5149; font-size: 10px; white-space: normal; line-height: 1.4; }
+.app-shell .leftbar .catalog-professional .furniture-grid article em { color: #53635b; font-size: 10px; font-style: normal; white-space: normal; }
+.app-shell .leftbar .catalog-professional .catalog-pro-model { align-self: flex-start; color: #185b49; background: #e5f2ec; border-radius: 4px; padding: 2px 5px; font-size: 9px; }
+.app-shell .leftbar .catalog-professional .quick-add { min-height: 28px; margin-top: auto; }
+.catalog-professional button:focus-visible, .catalog-professional input:focus-visible, .catalog-professional select:focus-visible, .catalog-professional summary:focus-visible { outline: 2px solid #268b6c; outline-offset: 2px; }

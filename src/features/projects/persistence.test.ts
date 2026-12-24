@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { sanitizePersistedProjects } from '@/store'
+
+const validProject = {
+  id: 'project-1',
+  name: 'Projeto recuperado',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  walls: [], rooms: [], furniture: [], openings: [], measurements: [],
+  electricalPoints: [], electricalCircuits: [], electricalPaths: [],
+}
+
+describe('recuperação da persistência local', () => {
+  it('rejeita envelopes truncados sem lançar exceção', () => {
+    expect(sanitizePersistedProjects(null)).toEqual([])
+    expect(sanitizePersistedProjects({ projects: [] })).toEqual([])
+    expect(sanitizePersistedProjects([{ id: 'incompleto' }])).toEqual([])
+  })
+
+  it('preserva projetos válidos e descarta apenas entradas corrompidas', () => {
+    expect(sanitizePersistedProjects([validProject, null, { id: 'quebrado' }]))
+      .toEqual([validProject])
+  })
+})

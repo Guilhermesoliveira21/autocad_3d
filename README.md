@@ -6,6 +6,8 @@ Plataforma web para criação de plantas arquitetônicas em 2D, visualização e
 
 > Estado atual: demonstração local. Não há autenticação de servidor, cobrança ou armazenamento em nuvem.
 
+> A profissionalização está sendo executada por fases. Consulte [VALIDACAO.md](./VALIDACAO.md) para o estado homologado, [ROADMAP.md](./ROADMAP.md) para os próximos bloqueadores e [ASSET_LICENSES.md](./ASSET_LICENSES.md) para a proveniência dos ativos.
+
 ## Recursos implementados
 
 - Editor 2D com paredes, cômodos, medidas e movimentação;
@@ -60,6 +62,13 @@ npm test
 npm run build
 ```
 
+Para capturar uma referência reproduzível do motor 3D, inicie o Vite e um Chrome com depuração remota na porta 9224, abra a biblioteca de templates e execute:
+
+```bash
+node scripts/capture-render-baseline.mjs
+node scripts/test-webgl-recovery.mjs
+```
+
 ## Deploy
 
 O build gera `dist/`. O `vercel.json` encaminha rotas diretas para `index.html`, permitindo atualizar URLs como `/editor/:projectId/2d`.
@@ -78,3 +87,18 @@ O build gera `dist/`. O `vercel.json` encaminha rotas diretas para `index.html`,
 - templates, galeria e configurações têm rotas preparadas, ainda sem serviços reais;
 - o chunk de sombras do Three.js ainda deve ser otimizado;
 - faltam testes de componente e E2E para os fluxos completos do editor.
+
+## Landing comercial
+
+A página inicial usa capturas reais em `public/marketing`, com versões AVIF e WebP, e não inicializa o motor Three.js. A navegação, comparação 2D/3D, galeria, planos e FAQ são renderizados no chunk próprio da rota pública.
+
+Os eventos de conversão são emitidos localmente como `arqplan:marketing`; nenhuma ferramenta de analytics recebe dados até que exista integração autorizada e consentimento. O formulário de interesse valida nome, e-mail, área e WhatsApp opcional, mas não envia nem armazena dados enquanto não houver backend.
+
+Validação visual e funcional local:
+
+```bash
+node scripts/inspect-landing.mjs
+node scripts/validate-landing.mjs
+```
+
+Os scripts esperam Chrome com depuração remota na porta `9225` e o Vite em `http://127.0.0.1:4175/`.

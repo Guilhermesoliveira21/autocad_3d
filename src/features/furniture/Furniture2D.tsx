@@ -16,6 +16,8 @@ import { sceneParts } from "./catalog/sceneGeometry";
 import { getDefinition } from "./catalog";
 import { activeProject, usePlanStore } from "../../store";
 import { defaultFurnitureLayer, isEntityLocked } from "../layers/layerModel";
+import { GrassSurface2D } from "../landscaping/components/GrassSurface2D";
+import { isGrassItem } from "../landscaping/utils/grassProperties";
 
 const PPM = 80;
 function safeCount(value: unknown, fallback: number, min = 0) {
@@ -35,7 +37,9 @@ const Drawing = memo(function Drawing({ item }: { item: FurnitureInstance }) {
     2,
     1,
   );
+  if (item.definitionId === "local-model-imported") return <Rect x={-w/2} y={-h/2} width={w} height={h} fill={item.color} stroke={stroke} strokeWidth={1.2} dash={[5,3]}/>;
   if (isDetailedCar(item.definitionId)) return <KonvaImage image={vehicleCanvas(item.definitionId,item.color)} x={-w/2} y={-h/2} width={w} height={h}/>;
+  if (isGrassItem(item)) return <GrassSurface2D item={item}/>;
   if (definition?.category === "Cenários") return <>{sceneParts(item.definitionId,item.color,item.secondaryColor).map((p,i)=>p.round ? <Ellipse key={i} x={p.x*w} y={p.z*h} radiusX={p.w*w/2} radiusY={p.d*h/2} fill={p.color}/> : <Rect key={i} x={(p.x-p.w/2)*w} y={(p.z-p.d/2)*h} width={p.w*w} height={p.d*h} fill={p.color}/>)}</>;
   if (item.customProperties?.planned === true) {
     const modules = safeCount(
@@ -832,7 +836,7 @@ export const Furniture2D = memo(function Furniture2D({
           fill="rgba(0,0,0,0.001)"
         />
         <Group listening={false}>
-          {mode === "humanized" && definition?.category !== "Cenários" && item.customProperties?.planned !== true && (!item.definitionId.startsWith("arq-") || !!variationImage(item)) ? (
+          {mode === "humanized" && item.definitionId !== "local-model-imported" && definition?.category !== "Cenários" && item.customProperties?.planned !== true && (!item.definitionId.startsWith("arq-") || !!variationImage(item)) ? (
             <HumanizedDrawing item={item} src={src} />
           ) : (
             <Drawing item={item} />

@@ -1,9 +1,12 @@
+import { layoutPositions } from './features/custom-furniture/utils/freeParts'
 import { shapeContains, shapeLabel } from "./features/geometry/roomShape";
 import { validArea, areaFromDrag } from "./features/areas/model";
 import type { Area } from "./types";
 import { switchFloor, addFloor, removeFloor, updateFloor, putSlab, putStair, vertical, validateVerticalBackup, type Slab, type Stair, type FloorLevel } from "./features/vertical/model";
 import { create } from "zustand";
 import type { GraphicsQuality } from "./features/editor3d/types";
+import { isGrassDefinition } from "./features/landscaping/catalog/grassCatalog";
+import { grassDefaults } from "./features/landscaping/utils/grassProperties";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type {
   CustomMaterial,
@@ -103,10 +106,34 @@ const bounded = (
     : fallback;
 const uid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Accept only the minimum stable project envelope before hydration. Detailed
+ * entity validation still happens on explicit imports; this guard prevents a
+ * truncated or manually edited localStorage payload from taking down the app.
+ */
+export function sanitizePersistedProjects(value: unknown): Project[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((candidate): candidate is Project => {
+    if (!isRecord(candidate)) return false;
+    return (
+      typeof candidate.id === "string" &&
+      candidate.id.length > 0 &&
+      typeof candidate.name === "string" &&
+      Array.isArray(candidate.walls) &&
+      Array.isArray(candidate.rooms) &&
+      Array.isArray(candidate.furniture)
+    );
+  });
+}
 const plannedProperties = (
   config: PlannedFurnitureConfig,
 ): Record<string, string | number | boolean> => ({
   planned: true,
+  ...(config.freeParts !== undefined ? { freeParts: JSON.stringify(config.freeParts) } : {}),
+  ...(config.interiorShelves !== undefined ? { interiorShelves: JSON.stringify(config.interiorShelves) } : {}),
   doors: config.doors,
   drawers: config.drawers,
   shelves: config.shelves,
@@ -299,7 +326,7 @@ type Store = {
     patch: Partial<WallBaseboard>,
   ) => void;
   updateWallTopCap: (id: string, patch: Partial<WallTopCap>) => void;
-  addFurniture: (definitionId: string, x?: number, y?: number) => void;
+  addFurniture: (definitionId: string, x?: number, y?: number, imported?: Pick<FurnitureInstance, "name" | "width" | "depth" | "height" | "customProperties">) => void;
   updateFurniture: (id: string, patch: Partial<FurnitureInstance>) => void;
   replaceFurniture: (
     id: string,
@@ -1105,7 +1132,8 @@ export const usePlanStore = create<Store>()(
               customProperties: plannedProperties(config),
               layerId: p.activeLayerId ?? "planned",
             };
-            return { ...p, furniture: [...p.furniture, furniture] };
+            const batch = layoutPositions(config).map((pos,index) => ({...furniture,id:index===0?id:uid(),x:x+pos.x,y:y+pos.y,rotation:pos.rotation,roomId:project.rooms.find(r=>shapeContains(r,{x:x+pos.x,y:y+pos.y}))?.id??null,zIndex:p.furniture.length+index}));
+            return { ...p, furniture: [...p.furniture, ...batch] };
           });
           set({
             pendingPlannedFurniture: null,
@@ -1430,7 +1458,7 @@ export const usePlanStore = create<Store>()(
           }));
           set({ movementWarning: "" });
         },
-        addFurniture: (definitionId, px, py) => {
+        addFurniture: (definitionId, px, py, imported) => {
           const def = getDefinition(definitionId);
           if (!def) return;
           let createdId = "";
@@ -1475,8 +1503,9 @@ export const usePlanStore = create<Store>()(
               placementType: def.placementType,
               parentId: null,
               texture: "",
-              customProperties: {},
+              customProperties: isGrassDefinition(definitionId) ? grassDefaults(definitionId) : {},
               layerId: p.activeLayerId ?? "furniture",
+              ...(imported ?? {}),
             };
             return { ...p, furniture: [...p.furniture, furniture] };
           });
@@ -2233,7 +2262,9 @@ export const usePlanStore = create<Store>()(
       version: 12,
       storage: createJSONStorage(() => localStorage),
       migrate: (persisted: unknown) => {
-        const state = persisted as Store;
+        const raw = isRecord(persisted) ? persisted : {};
+        const state = raw as Partial<Store>;
+        const projects = sanitizePersistedProjects(state.projects);
         return {
           ...state,
           graphicsQuality: normalizeGraphicsQuality(state.graphicsQuality),
@@ -2250,7 +2281,7 @@ export const usePlanStore = create<Store>()(
             state.dimensionSettings ?? DEFAULT_DIMENSION_SETTINGS,
           humanizedSettingsByProject: state.humanizedSettingsByProject ?? {},
           wallSettings: state.wallSettings ?? DEFAULT_WALL_SETTINGS,
-          projects: state.projects.map((project) => ({
+          projects: projects.map((project) => ({
             ...project,
             rooms: project.rooms.map((room) => ({
               ...room,
@@ -2285,10 +2316,21 @@ export const usePlanStore = create<Store>()(
       },
       // Validate the saved quality even when the storage version is unchanged.
       merge: (persisted, current) => {
-        const saved = persisted as Partial<Store> | undefined;
+        const raw = isRecord(persisted) ? persisted : {};
+        const saved = raw as Partial<Store>;
+        const projects = sanitizePersistedProjects(saved.projects);
+        const activeProjectId =
+          typeof saved.activeProjectId === "string" &&
+          projects.some((project) => project.id === saved.activeProjectId)
+            ? saved.activeProjectId
+            : projects[0]?.id;
         return {
           ...current,
           ...saved,
+          projects: projects.length > 0 ? projects : current.projects,
+          activeProjectId: projects.length > 0
+            ? activeProjectId
+            : current.activeProjectId,
           graphicsQuality: normalizeGraphicsQuality(saved?.graphicsQuality),
           offsetSettings: { ...DEFAULT_OFFSET_SETTINGS },
           offsetState: emptyOffset(),

@@ -1,6 +1,8 @@
 import { makeCatalog, type CatalogSpec } from './factory';
 
 const specs: CatalogSpec[] = [
+ ['scene-grass','Grama natural','rug',3,3,.035,'Paisagismo'],
+ ['scene-grass-dark','Grama esmeralda','rug',3,3,.035,'Paisagismo'],
  ['scene-hatch','Carro hatch','decor',1.75,3.9,1.48,'Veículos'],
  ['scene-sedan','Carro sedan','decor',1.8,4.65,1.45,'Veículos'],
  ['scene-suv','SUV','decor',1.9,4.7,1.78,'Veículos'],
@@ -11,8 +13,6 @@ const specs: CatalogSpec[] = [
  ['scene-wagon','Perua','decor',1.82,4.8,1.55,'Veículos'],
  ['scene-moto','Motocicleta','decor',.8,2.1,1.2,'Veículos'],
  ['scene-bike','Bicicleta','decor',.6,1.8,1.1,'Veículos'],
- ['scene-grass','Grama natural','rug',3,3,.035,'Paisagismo'],
- ['scene-grass-dark','Grama esmeralda','rug',3,3,.035,'Paisagismo'],
  ['scene-tree-small','Árvore pequena','plant',1.5,1.5,2.5,'Paisagismo'],
  ['scene-tree-medium','Árvore média','plant',3,3,4.5,'Paisagismo'],
  ['scene-tree-large','Árvore grande','plant',5,5,7,'Paisagismo'],

@@ -4,6 +4,8 @@ import { memo, useState } from "react";
 import type { ReactNode } from "react";
 import type { FurnitureDefinition } from "../../types";
 import { FurnitureIcon } from "./FurnitureIconMap";
+import { GrassThumbnail } from "../landscaping/components/GrassThumbnail";
+import { isGrassDefinition } from "../landscaping/catalog/grassCatalog";
 
 const Stroke = ({ children }: { children: ReactNode }) => (
   <g fill="none" stroke="#40504b" strokeWidth="2" strokeLinejoin="round">
@@ -17,6 +19,7 @@ export const FurnitureThumbnail = memo(function FurnitureThumbnail({
   item: FurnitureDefinition;
 }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
+  if (isGrassDefinition(item.id)) return <GrassThumbnail item={item}/>;
   if (
     item.id.startsWith("arq-") &&
     item.image2D &&

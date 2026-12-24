@@ -73,34 +73,27 @@ export function FurnitureGLTF({
       if (node instanceof SkinnedMesh || node.morphTargetInfluences?.length) {
         node.frustumCulled = false;
       }
+      const surfaces = Array.isArray(node.material) ? node.material : [node.material];
+      node.castShadow = castShadow && surfaces.some(surface => !surface.transparent || surface.opacity >= 0.85 || surface.alphaTest > 0);
+      node.receiveShadow = receiveShadow;
     });
-    instance.updateMatrixWorld(true);
-    return { instance, materials: [...materialCache.values()] };
-  }, [scene]);
-
-  useEffect(() => {
     const intensity = Number.isFinite(environmentIntensity)
       ? Math.max(0, environmentIntensity)
       : 1;
-    for (const material of materials) {
-      if (material instanceof MeshStandardMaterial) {
-        material.envMapIntensity = intensity;
-      }
+    for (const material of materialCache.values()) {
+      if (material instanceof MeshStandardMaterial) material.envMapIntensity = intensity;
     }
-    instance.traverse((node) => {
-      if (!(node instanceof Mesh)) return;
-      node.castShadow = castShadow;
-      node.receiveShadow = receiveShadow;
-    });
-  }, [instance, materials, environmentIntensity, castShadow, receiveShadow]);
+    instance.updateMatrixWorld(true);
+    return { instance, materials: [...materialCache.values()] };
+  }, [scene, environmentIntensity, castShadow, receiveShadow]);
 
   const width = safeDimension(item.width);
   const height = safeDimension(item.height);
   const depth = safeDimension(item.depth);
 
   const transform = useMemo(
-    () => normalizeModel(instance, width, height, depth),
-    [instance, width, height, depth],
+    () => normalizeModel(scene, width, height, depth),
+    [scene, width, height, depth],
   );
 
   useEffect(() => {
@@ -112,7 +105,7 @@ export function FurnitureGLTF({
 
   return (
     <group scale={transform.scale}>
-      <primitive object={instance} position={transform.offset} dispose={null} />
+      <group position={transform.offset}><primitive object={instance} dispose={null} /></group>
     </group>
   );
 }

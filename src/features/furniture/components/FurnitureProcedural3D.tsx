@@ -54,7 +54,7 @@ function microSurfaceMap(kind: MicroSurface): CanvasTexture | null {
   const map = new CanvasTexture(canvas);
   map.wrapS = map.wrapT = RepeatWrapping;
   map.repeat.set(2, 2);
-  map.anisotropy = 4;
+  map.anisotropy = 8;
   microMaps.set(kind, map);
   return map;
 }
@@ -180,7 +180,7 @@ function Part({
                 ? 0.0003
                 : 0
         }
-        sheen={surface === "fabric" ? 0.45 : surface === "leather" ? 0.1 : 0}
+        sheen={surface === "fabric" ? Math.max(0.32, detail.sheen) : surface === "leather" ? 0.12 : 0}
         sheenRoughness={surface === "fabric" ? 0.82 : 0.65}
         sheenColor={color ?? base.color}
       />

@@ -15,6 +15,7 @@ import type {
   Wall,
 } from "./types";
 import { Furniture2D } from "./features/furniture/Furniture2D";
+import { isGrassDefinition } from "./features/landscaping/catalog/grassCatalog";
 import { Opening2D } from "./features/construction/Opening2D";
 import { OpeningDropPreview } from "./features/construction/OpeningDropPreview";
 import { getOpeningDefinition } from "./features/construction/openingsCatalog";
@@ -867,7 +868,7 @@ export function Editor2D({
           })}
           {!electricalOnly &&
             [...visibleFurniture]
-              .sort((a, b) => Number(b.definitionId.startsWith("scene-grass"))-Number(a.definitionId.startsWith("scene-grass")) || a.zIndex - b.zIndex)
+              .sort((a, b) => Number(isGrassDefinition(b.definitionId))-Number(isGrassDefinition(a.definitionId)) || a.zIndex - b.zIndex)
               .map((item) => <Furniture2D key={item.id} item={item} />)}
           {!electricalOnly && (
             <MeasurementTool

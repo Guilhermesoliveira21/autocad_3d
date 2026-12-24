@@ -1,0 +1,33 @@
+import type { FurnitureDefinition } from "../../../types";
+import type { GrassSpecies } from "../types";
+
+export const GRASS_SPECIES: readonly GrassSpecies[] = [
+  { id: "scene-grass", name: "Grama natural", color: "#6f9348", secondaryColor: "#3f672f", bladeHeight: .065, bladeWidth: .008, density: .72, irregularity: .62, dryPercentage: 4, soilPercentage: 4, tags: ["natural", "irregular"] },
+  { id: "scene-grass-dark", name: "Grama esmeralda", color: "#3f7436", secondaryColor: "#77a54e", bladeHeight: .045, bladeWidth: .007, density: .9, irregularity: .28, dryPercentage: 1, soilPercentage: 1, tags: ["esmeralda", "jardim"] },
+  { id: "grass-sao-carlos", name: "Grama São Carlos", color: "#527d42", secondaryColor: "#91ab61", bladeHeight: .075, bladeWidth: .012, density: .82, irregularity: .36, dryPercentage: 2, soilPercentage: 2, tags: ["são carlos", "sombra"] },
+  { id: "grass-bermuda", name: "Grama Bermuda", color: "#4f8a36", secondaryColor: "#89b54c", bladeHeight: .032, bladeWidth: .005, density: .94, irregularity: .2, dryPercentage: 1, soilPercentage: 1, tags: ["bermuda", "esportiva"] },
+  { id: "grass-santo-agostinho", name: "Grama Santo Agostinho", color: "#527b3b", secondaryColor: "#8ca35c", bladeHeight: .08, bladeWidth: .014, density: .8, irregularity: .35, dryPercentage: 2, soilPercentage: 2, tags: ["santo agostinho", "litoral"] },
+  { id: "grass-korean", name: "Grama coreana", color: "#5c8b34", secondaryColor: "#9bb85a", bladeHeight: .04, bladeWidth: .005, density: .86, irregularity: .3, dryPercentage: 2, soilPercentage: 2, tags: ["coreana", "ornamental"] },
+  { id: "grass-japanese", name: "Grama japonesa", color: "#477f39", secondaryColor: "#86a94c", bladeHeight: .035, bladeWidth: .005, density: .9, irregularity: .24, dryPercentage: 1, soilPercentage: 1, tags: ["japonesa", "ornamental"] },
+  { id: "grass-batatais", name: "Grama batatais", color: "#638044", secondaryColor: "#9b9e59", bladeHeight: .09, bladeWidth: .01, density: .68, irregularity: .62, dryPercentage: 7, soilPercentage: 6, tags: ["batatais", "rústica"] },
+  { id: "grass-ornamental", name: "Grama ornamental", color: "#4f7c3d", secondaryColor: "#9cb06a", bladeHeight: .12, bladeWidth: .009, density: .78, irregularity: .52, dryPercentage: 2, soilPercentage: 2, tags: ["ornamental", "paisagismo"] },
+  { id: "grass-field", name: "Grama de campo", color: "#73834a", secondaryColor: "#a99b56", bladeHeight: .14, bladeWidth: .01, density: .58, irregularity: .9, dryPercentage: 12, soilPercentage: 9, tags: ["campo", "rural"] },
+  { id: "grass-synthetic-residential", name: "Grama sintética residencial", color: "#397b3d", secondaryColor: "#65a353", bladeHeight: .035, bladeWidth: .006, density: .98, irregularity: .08, dryPercentage: 0, soilPercentage: 0, tags: ["sintética", "residencial"] },
+  { id: "grass-synthetic-sports", name: "Grama sintética esportiva", color: "#287744", secondaryColor: "#4ca963", bladeHeight: .045, bladeWidth: .005, density: 1, irregularity: .05, dryPercentage: 0, soilPercentage: 0, tags: ["sintética", "esportiva"] },
+  { id: "grass-football", name: "Grama para campo de futebol", color: "#3d853e", secondaryColor: "#72a94d", bladeHeight: .04, bladeWidth: .006, density: .94, irregularity: .12, dryPercentage: 1, soilPercentage: 1, tags: ["futebol", "esportiva"] },
+  { id: "grass-shade", name: "Grama para jardim sombreado", color: "#3f6c42", secondaryColor: "#799264", bladeHeight: .085, bladeWidth: .012, density: .74, irregularity: .48, dryPercentage: 3, soilPercentage: 4, tags: ["sombra", "jardim"] },
+  { id: "grass-dry", name: "Grama seca", color: "#948650", secondaryColor: "#c0aa67", bladeHeight: .08, bladeWidth: .008, density: .62, irregularity: .7, dryPercentage: 78, soilPercentage: 12, tags: ["seca", "outono"] },
+  { id: "grass-fresh-cut", name: "Grama recém-cortada", color: "#4b8b3d", secondaryColor: "#77ad4f", bladeHeight: .025, bladeWidth: .006, density: .95, irregularity: .08, dryPercentage: 0, soilPercentage: 0, tags: ["cortada", "jardim"] },
+  { id: "grass-tall", name: "Grama alta", color: "#587c3d", secondaryColor: "#9aa352", bladeHeight: .22, bladeWidth: .011, density: .68, irregularity: .92, dryPercentage: 8, soilPercentage: 5, tags: ["alta", "selvagem"] },
+  { id: "grass-small-flowers", name: "Grama com pequenas flores", color: "#527d43", secondaryColor: "#a6b465", bladeHeight: .1, bladeWidth: .008, density: .72, irregularity: .72, dryPercentage: 3, soilPercentage: 3, tags: ["flores", "ornamental"] },
+  { id: "grass-soil-variation", name: "Grama com variação de solo", color: "#71824c", secondaryColor: "#806c48", bladeHeight: .08, bladeWidth: .009, density: .58, irregularity: .78, dryPercentage: 14, soilPercentage: 22, tags: ["solo", "irregular"] },
+  { id: "grass-large-terrain", name: "Grama para terrenos extensos", color: "#678147", secondaryColor: "#91a05b", bladeHeight: .075, bladeWidth: .008, density: .55, irregularity: .68, dryPercentage: 6, soilPercentage: 5, tags: ["terreno", "extenso", "desempenho"] },
+];
+
+export const GRASS_IDS = new Set(GRASS_SPECIES.map(species => species.id));
+export const isGrassDefinition = (id: string) => GRASS_IDS.has(id);
+export const getGrassSpecies = (id: string) => GRASS_SPECIES.find(species => species.id === id) ?? GRASS_SPECIES[0];
+
+export const grassCatalog: FurnitureDefinition[] = GRASS_SPECIES.filter(species => species.id !== "scene-grass" && species.id !== "scene-grass-dark").map(species => ({
+  id: species.id, name: species.name, category: "Cenários", subcategory: "Gramas", description: `${species.name} procedural com cobertura 2D repetível e folhas instanciadas em 3D.`, kind: "rug", style: "Paisagismo", thumbnail: `procedural:grass:${species.id}`, icon2D: "rug", model3D: `procedural:grass:${species.id}`, width: 3, depth: 3, height: species.bladeHeight, defaultWidth: 3, defaultDepth: 3, defaultHeight: species.bladeHeight, defaultElevation: 0, color: species.color, secondaryColor: species.secondaryColor, defaultColor: species.color, material: "Vegetação", placementType: "floor", materials: ["Vegetação", "Grama natural", "Grama sintética"], customizableProperties: ["width", "depth", "height", "color", "secondaryColor", "density", "bladeHeight", "textureScale", "wind"], tags: ["grama", "paisagismo", ...species.tags], modelFormat: "procedural", modelLicense: "Geometria e materiais procedurais próprios do ArqPlan Studio", modelSource: "internal", origin: "center-floor", assetAuthor: "ArqPlan Studio", assetSourceUrl: "internal://procedural-landscaping", redistributable: true, attributionRequired: false, geometrySignature: `grass:${species.id}:instanced-v1`,
+}));

@@ -33,9 +33,9 @@ export function DetailedCarModel({item}:{item:FurnitureInstance}){
  },[top,front,rear,roofStart,roofEnd]);
  useEffect(()=>()=>{Object.values(models).forEach(g=>g.dispose());},[models]);
  return <group scale={[item.width,item.height,item.depth]}>
-  <mesh geometry={models.body} castShadow receiveShadow><meshStandardMaterial color={item.color} metalness={.38} roughness={.25}/></mesh>
+  <mesh geometry={models.body} castShadow receiveShadow><meshPhysicalMaterial color={item.color} metalness={.42} roughness={.23} clearcoat={1} clearcoatRoughness={.09}/></mesh>
   <mesh geometry={models.glass} castShadow><meshStandardMaterial color="#152b39" metalness={.48} roughness={.15}/></mesh>
-  <mesh geometry={models.roof} castShadow><meshStandardMaterial color={item.color} metalness={.38} roughness={.24}/></mesh>
+  <mesh geometry={models.roof} castShadow><meshPhysicalMaterial color={item.color} metalness={.42} roughness={.22} clearcoat={1} clearcoatRoughness={.09}/></mesh>
   {!pickup&&!van&&<mesh position={[0,.986,(roofStart+roofEnd)/2]}><boxGeometry args={[.42,.008,Math.max(.025,roofEnd-roofStart-.035)]}/><meshStandardMaterial color="#172c38" metalness={.55} roughness={.12}/></mesh>}
   {[-1,1].flatMap(side=>[-.32,.32].map(z=><group key={`${side}-${z}`} position={[side*.425,.19,z]} rotation={[0,0,Math.PI/2]} scale={[1,1,item.height/item.depth]}>
    <mesh castShadow><cylinderGeometry args={[.18,.18,.15,24]}/><meshStandardMaterial color="#181b1d" roughness={.88}/></mesh>

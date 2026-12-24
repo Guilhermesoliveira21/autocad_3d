@@ -3,7 +3,9 @@ import type { DocumentationSettings } from "./features/documentation/model";
 
 export type Point = { x: number; y: number };
 
-export type WallSurfaceMaterial = {
+export type SurfaceMaps = { normalAssetId?: string | null; roughnessAssetId?: string | null };
+
+export type WallSurfaceMaterial = SurfaceMaps & {
   color: string;
   material: string;
   finish: "Fosco" | "Acetinado" | "Semibrilho" | "Brilhante" | "Texturizado";
@@ -79,7 +81,8 @@ export type FloorPattern =
   | "alternating"
   | "herringbone"
   | "chevron";
-export type FloorFinish = {
+export type FloorFinish = SurfaceMaps & {
+  pbr?: Partial<PBRSettings>;
   materialId: string;
   name: string;
   color: string;
@@ -217,7 +220,12 @@ export type FurnitureInstance = LayeredEntity & {
   texture?: string;
   customProperties?: Record<string, string | number | boolean>;
 };
+export type PlannedShelf = { id: string; bay: number; height: number };
+export type PlannedPart = { id: string; name: string; kind: "panel" | "shelf" | "divider" | "door" | "drawer"; x: number; y: number; z: number; width: number; height: number; depth: number };
 export type PlannedFurnitureConfig = {
+  freeParts?: PlannedPart[];
+  placementLayout?: { shape: "I" | "L" | "U"; main: number; left: number; right: number };
+  interiorShelves?: PlannedShelf[];
   definitionId: string;
   name: string;
   width: number;
@@ -428,7 +436,7 @@ export type AssetReference = {
   height: number;
   createdAt: string;
 };
-export type CustomMaterial = {
+export type CustomMaterial = SurfaceMaps & {
   id: string;
   name: string;
   category: MaterialCategory;

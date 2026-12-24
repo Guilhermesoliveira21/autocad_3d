@@ -133,7 +133,7 @@ const furnitureProfiles: ProfileRule[] = [
     },
   ],
   [
-    /tecido|linho|algodao|suede/,
+    /tecido|linho|algodao|suede|boucle/,
     {
       roughness: 0.94,
       metalness: 0,
@@ -524,7 +524,7 @@ export function materialDetailProfile(
       sheen: 0.8,
       sheenRoughness: 0.65,
     });
-  if (/tecido|linho|algodao|suede/.test(name))
+  if (/tecido|linho|algodao|suede|boucle/.test(name))
     return detail("fabric", {
       normalScale: 0.6,
       bumpScale: 0.0006,

@@ -1,0 +1,43 @@
+# Changelog
+
+## Em desenvolvimento — Landing comercial
+
+### Adicionado
+
+- Nova landing responsiva com hero editorial, demonstração por abas, comparação 2D/3D, galeria ampliável, públicos, etapas, planos, FAQ e formulário de interesse.
+- Capturas reais do produto em PNG/JPEG, WebP e AVIF, com lazy loading abaixo da dobra.
+- Metadados sociais, canonical dinâmica, JSON-LD e eventos locais preparados para futuras integrações de analytics e UTM.
+- Scripts de inspeção responsiva e validação de links, âncoras e formulário no Chrome.
+
+### Alterado
+
+- Navbar pública alinhada às seções comerciais e CTA “Experimentar gratuitamente”.
+- Planos agora distinguem recursos disponíveis e planejados sem simular compra.
+
+### Observações
+
+- Nenhuma dependência foi adicionada.
+- O cadastro de interesse permanece local e explicitamente não persistido até a integração de backend.
+- Render externo e outras tipologias sem captura real não são apresentados como disponíveis.
+
+## Em desenvolvimento — Fase 1: auditoria e estabilidade
+
+### Corrigido
+
+- Recuperação do estado local agora ignora envelopes truncados e entradas de projeto inválidas em vez de derrubar a aplicação durante a hidratação.
+- O carregador GLTF configura materiais e sombras na cópia da cena durante sua criação, evitando mutações posteriores em objetos retornados por hooks.
+- Testes de limites do projeto passaram a validar a espessura física das paredes.
+- Contratos do catálogo e dos templates deixaram de depender de contagens antigas ou promessas incompatíveis com layouts compactos.
+- O editor 3D agora isola falhas do renderer e perda do contexto WebGL, oferecendo nova tentativa, redução de qualidade ou retorno seguro ao 2D.
+- A configuração de saída sRGB, tone mapping ACES, exposição e resolução de transmissão foi centralizada para evitar divergências entre canvases.
+
+### Testes
+
+- Adicionados testes para persistência local corrompida.
+- Linha de base consolidada em 19 arquivos e 89 testes unitários.
+- Benchmark visual reproduzível do apartamento familiar com captura, GPU, FPS, tempo de quadro, draw calls, triângulos e memória JavaScript.
+
+### Observações
+
+- Nenhuma dependência foi adicionada nesta fase.
+- Alterações locais preexistentes de gráficos, mobiliário e paisagismo foram preservadas.

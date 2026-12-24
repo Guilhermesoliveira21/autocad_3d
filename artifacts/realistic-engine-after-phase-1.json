@@ -1,0 +1,36 @@
+{
+  "capturedAt": "2026-12-22T19:32:16.771Z",
+  "scene": {
+    "url": "http://127.0.0.1:5173/editor/0e545412-edd4-4976-882e-8e24bc5084c3/3d",
+    "title": "Editor | ArqPlan Studio",
+    "viewport": {
+      "width": 1584,
+      "height": 849,
+      "dpr": 1
+    },
+    "canvas": {
+      "width": 1042,
+      "height": 694,
+      "clientWidth": 1042,
+      "clientHeight": 694
+    },
+    "webgl2": true,
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)",
+    "maxTextureSize": 16384,
+    "metrics": "56 FPS\n17,94 ms\n2.274 chamadas\n636.371 tri\n103 texturas\n296 geom\n1,0x DPR",
+    "quality": "balanced",
+    "project": "Salvo agora"
+  },
+  "browserMetrics": {
+    "Timestamp": 26651.483665,
+    "Documents": 1,
+    "Frames": 1,
+    "Nodes": 9549,
+    "LayoutCount": 17,
+    "RecalcStyleCount": 20,
+    "JSHeapUsedSize": 80616832,
+    "JSHeapTotalSize": 125468672
+  },
+  "consoleErrors": []
+}

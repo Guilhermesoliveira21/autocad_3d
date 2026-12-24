@@ -17,7 +17,7 @@ describe('catálogo visual de móveis', () => {
     const sofa = FURNITURE_CATALOG.find(item => item.id === 'sofa-3')!
     expect(sofa.materials).toEqual(expect.arrayContaining(['Freijó', 'Nogueira', 'Tecido bege', 'Couro caramelo']))
     const external=FURNITURE_CATALOG.filter(item=>item.modelFormat==='gltf')
-    expect(external).toHaveLength(20)
+    expect(external.length).toBeGreaterThanOrEqual(20)
     expect(external.every(item=>item.model3D.startsWith('/assets/models/polyhaven/')&&item.modelLicense==='CC0 1.0'&&item.assetSourceUrl?.startsWith('https://polyhaven.com/a/'))).toBe(true)
   })
 

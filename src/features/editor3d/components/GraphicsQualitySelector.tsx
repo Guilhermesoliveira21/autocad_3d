@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { LIGHTING_PRESETS, type VisualLightingPreset } from "../lightingPresets";
 import { usePlanStore } from "@/store";
 
 const QUALITY_OPTIONS = [
@@ -73,7 +74,7 @@ export const GRAPHICS_QUALITY_PROFILES = {
     antialias: true,
     shadows: true,
     shadowMapSize: 1024,
-    contactShadows: false,
+    contactShadows: true,
     ambientOcclusion: false,
     environmentIntensity: 1,
     exposure: 1,
@@ -121,7 +122,7 @@ export function getGraphicsQualityProfile(
   );
 }
 
-export const GraphicsQualitySelector = memo(function GraphicsQualitySelector() {
+export const GraphicsQualitySelector = memo(function GraphicsQualitySelector({ lighting, onLightingChange }: { lighting?: VisualLightingPreset; onLightingChange?: (preset: VisualLightingPreset) => void } = {}) {
   const quality = usePlanStore((state) => state.graphicsQuality);
 
   const setQuality = usePlanStore((state) => state.setGraphicsQuality);
@@ -168,6 +169,12 @@ export const GraphicsQualitySelector = memo(function GraphicsQualitySelector() {
         })}
       </div>
 
+      {lighting && onLightingChange && <label className="scene-lighting-picker">
+        <span>Iluminação</span>
+        <select aria-label="Cenário de iluminação" value={lighting} onChange={e => onLightingChange(e.target.value as VisualLightingPreset)}>
+          {Object.entries(LIGHTING_PRESETS).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}
+        </select>
+      </label>}
       <small className="graphics-quality-description" aria-live="polite">
         {current.description}
       </small>

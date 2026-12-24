@@ -12,18 +12,17 @@ import {
   useRef,
   useState,
 } from "react";
+import type { EffectComposer } from "postprocessing";
+import { RenderCapture, RenderStudioPanel, type RenderRequest, type RenderResult } from "../editor3d/studio/RenderStudio";
+import { importLocalModel, LOCAL_MODEL_DEFINITION } from "../editor3d/studio/localModel";
+import { useSurfaceMap } from "../materials/hooks/useSurfaceMap";
+import { useMaterialAssetUrl } from "../materials/hooks/useMaterialAssetUrl";
 import { Canvas, useFrame } from "@react-three/fiber";
-import {
-  EffectComposer,
-  N8AO,
-  SMAA,
-  ToneMapping,
-} from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
+import { SceneEffects } from "../editor3d/components/SceneEffects";
+import { SceneLighting, StudioGround, DecorativeLights, type VisualLightingPreset } from "../editor3d/components/SceneLighting";
+import { ModelFallback } from "./components/ModelFallback";
 import {
   ContactShadows,
-  Environment,
-  Lightformer,
   Edges,
   Grid,
   OrbitControls,
@@ -31,15 +30,12 @@ import {
   TransformControls,
 } from "@react-three/drei";
 import {
-  ACESFilmicToneMapping,
-  HalfFloatType,
-  PCFShadowMap,
   CanvasTexture,
   BoxGeometry,
   PlaneGeometry,
   Color,
-  Object3D,
   RepeatWrapping,
+  Vector2,
   Shape,
   SRGBColorSpace,
   type Group,
@@ -68,6 +64,7 @@ import { plannedConfigFromItem } from "../custom-furniture/utils/plannedConfig";
 import {
   furnitureMaterialProfile,
   wallMaterialProfile,
+  materialDetailProfile,
 } from "../editor3d/materialProfiles";
 import "../editor3d/editor3d.css";
 import {
@@ -101,6 +98,8 @@ import type {
   SceneMetrics,
   WallDisplayMode,
 } from "../editor3d/types";
+import { getRendererConfig, GRAPHICS_SHADOWS } from "../editor3d/rendererConfig";
+import { GraphicsErrorBoundary, GraphicsRecoveryPanel, WebGLContextGuard } from "../editor3d/components/GraphicsRecovery";
 
 const EMPTY_ELECTRICAL_POINTS: ElectricalPoint[] = [];
 const visibleProjectCache = new WeakMap<Project, Project>();
@@ -132,6 +131,7 @@ const visibleProject3D = (project: Project) => {
   visibleProjectCache.set(project, value);
   return value;
 };
+const PresentationContext = createContext(false);
 const FurnitureMaterialContext = createContext({
   roughness: 0.64,
   metalness: 0,
@@ -189,9 +189,10 @@ function RoomFloor({
   room: ReturnType<typeof activeProject>["rooms"][number];
   holes?: Rectangle[];
 }) {
+  const presenting = useContext(PresentationContext);
   const selected = usePlanStore(
       (state) =>
-        state.selected?.type === "room" && state.selected.id === room.id,
+        !presenting && state.selected?.type === "room" && state.selected.id === room.id,
     ),
     setSelected = usePlanStore((state) => state.setSelected),
     [hovered, setHovered] = useState(false);
@@ -200,10 +201,24 @@ function RoomFloor({
     const floor = room.floorFinish,
       canvas = document.createElement("canvas"),
       context = canvas.getContext("2d");
-    canvas.width = canvas.height = 128;
+    canvas.width = canvas.height = 256;
     if (!context) return null;
+    context.scale(2, 2);
     context.fillStyle = floor.color;
     context.fillRect(0, 0, 128, 128);
+    const family = `${floor.name} ${floor.materialId}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    let seed = 7919;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    // Subtle tonal variation, rather than a flat painted tile.
+    for (let i = 0; i < 900; i++) {
+      context.fillStyle = random() > 0.5 ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.045)";
+      context.fillRect(random()*128, random()*128, 1+random()*3, 1+random()*2);
+    }
+    if (/madeira|carvalho|freijo|laminado|vinil/.test(family)) {
+      for(let i=0;i<75;i++) {const y=random()*128;context.strokeStyle=`rgba(35,20,9,${0.025+random()*0.095})`;context.lineWidth=0.3+random()*0.7;context.beginPath();context.moveTo(0,y);context.bezierCurveTo(40,y+random()*5-2.5,90,y+random()*5-2.5,128,y);context.stroke();}
+    } else if (/marmore|carrara|calacata/.test(family)) {
+      for(let i=0;i<6;i++) {const x=random()*160-16;context.strokeStyle="rgba(70,74,78,0.13)";context.lineWidth=0.3+random()*1.1;context.beginPath();context.moveTo(x,0);context.bezierCurveTo(x+35,35,x-30,90,x+20,128);context.stroke();}
+    }
     context.strokeStyle = floor.groutColor;
     context.lineWidth = Math.max(
       1,
@@ -240,7 +255,7 @@ function RoomFloor({
     const value = new CanvasTexture(canvas);
     value.colorSpace = SRGBColorSpace;
     value.wrapS = value.wrapT = RepeatWrapping;
-    value.anisotropy = 4;
+    value.anisotropy = 8;
     value.repeat.set(
       room.width / Math.max(0.01, floor.tileWidth),
       room.length / Math.max(0.01, floor.tileLength),
@@ -252,6 +267,11 @@ function RoomFloor({
     return value;
   }, [room.floorFinish, room.width, room.length]);
   useEffect(() => () => texture?.dispose(), [texture]);
+  const floor = room.floorFinish;
+  const floorMap = useSurfaceMap(floor?.textureAssetId, texture, true);
+  const floorNormal = useSurfaceMap(floor?.normalAssetId, texture);
+  const floorRoughness = useSurfaceMap(floor?.roughnessAssetId, texture);
+  const floorNormalScale = floor?.pbr?.normalScale ?? 1;
   const polished = /polido/i.test(room.floorFinish?.finish ?? "");
   const pieces=useMemo(()=>shapePieces(room,holes).map(r=>{const geometry=new PlaneGeometry(r.width,r.length);const uv=geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,(r.x-room.x+uv.getX(i)*r.width)/room.width,1-(r.y-room.y+(1-uv.getY(i))*r.length)/room.length);return {r,geometry};}),[room,holes]);
   useEffect(()=>()=>pieces.forEach(p=>p.geometry.dispose()),[pieces]);
@@ -262,22 +282,28 @@ function RoomFloor({
       rotation={[-Math.PI / 2, 0, 0]}
       onClick={(event) => {
         event.stopPropagation();
-        setSelected({ type: "room", id: room.id });
+        if (!presenting) setSelected({ type: "room", id: room.id });
       }}
       onPointerOver={(event) => {
         event.stopPropagation();
-        setHovered(true);
+        if (!presenting) setHovered(true);
       }}
       onPointerOut={() => setHovered(false)}
     >
       <meshPhysicalMaterial
-        map={texture}
+        map={floorMap ?? texture}
+        normalMap={floorNormal}
+        normalScale={new Vector2(floorNormalScale, floorNormalScale)}
+        roughnessMap={floorRoughness}
+        metalness={floor?.pbr?.metalness ?? 0}
         color={room.floorFinish ? "#ffffff" : room.color}
-        roughness={room.floorFinish?.roughness ?? 0.88}
-        clearcoat={polished ? 0.5 : 0.05}
-        clearcoatRoughness={polished ? 0.12 : 0.5}
-        emissive={selected ? "#168b67" : hovered ? "#315248" : "#000000"}
-        emissiveIntensity={selected ? 0.16 : hovered ? 0.06 : 0}
+        roughness={floorRoughness ? 1 : Math.max(0.12, Math.min(1, room.floorFinish?.roughness ?? 0.88))}
+        bumpMap={floorNormal ? null : (floorMap ?? texture)}
+        bumpScale={Math.min(.02, floor?.pbr?.bumpScale ?? (polished ? 0.00012 : 0.00065))}
+        clearcoat={floor?.pbr?.clearcoat ?? (polished ? 0.7 : 0.08)}
+        clearcoatRoughness={floor?.pbr?.clearcoatRoughness ?? (polished ? 0.12 : 0.5)}
+        emissive={selected ? "#168b67" : !presenting && hovered ? "#315248" : "#000000"}
+        emissiveIntensity={selected ? 0.16 : !presenting && hovered ? 0.06 : 0}
       />
       {selected && <Edges color="#1ac58b" lineWidth={2} />}
     </mesh>
@@ -296,9 +322,10 @@ function FurnitureModel({
   directDrag?: boolean;
   onDraggingChange?: (dragging: boolean) => void;
 }) {
+  const presenting = useContext(PresentationContext);
   const selected = usePlanStore(
       (state) =>
-        state.selected?.type === "furniture" && state.selected.id === item.id,
+        !presenting && state.selected?.type === "furniture" && state.selected.id === item.id,
     ),
     translationSnap = usePlanStore((state) => state.transformSnap),
     rotationSnap = usePlanStore((state) => state.rotationSnap),
@@ -333,6 +360,7 @@ function FurnitureModel({
   });
   const proceduralContent = (() => {
     if (definition?.category === "Cenários") return <SceneModel item={item}/>;
+    if (item.definitionId === LOCAL_MODEL_DEFINITION) return <BoxPart position={[0,h/2,0]} scale={[w,h,d]} color={item.color}/>;
     if (item.customProperties?.planned === true)
       return (
         <PlannedFurnitureGeometry
@@ -869,19 +897,23 @@ function FurnitureModel({
       </>
     );
   })();
-  const modelUrl = definition?.model3D;
+  const localAssetId = typeof item.customProperties?.localModelAssetId === "string" ? item.customProperties.localModelAssetId : null;
+  const localUrl = useMaterialAssetUrl(localAssetId);
+  const modelUrl = localUrl ?? definition?.model3D;
   const hasExternalModel =
     item.customProperties?.planned !== true &&
     typeof modelUrl === "string" &&
     modelUrl.trim().length > 0 &&
     !modelUrl.startsWith("procedural:") &&
-    (definition?.modelFormat === "gltf" || definition?.modelFormat === "glb");
+    (!!localUrl || definition?.modelFormat === "gltf" || definition?.modelFormat === "glb");
 
   const content =
     hasExternalModel && modelUrl ? (
-      <Suspense fallback={proceduralContent}>
-        <FurnitureGLTF item={item} url={modelUrl} />
-      </Suspense>
+      <ModelFallback key={modelUrl} fallback={proceduralContent}>
+        <Suspense fallback={proceduralContent}>
+          <FurnitureGLTF item={item} url={modelUrl} />
+        </Suspense>
+      </ModelFallback>
     ) : (
       proceduralContent
     );
@@ -895,7 +927,7 @@ function FurnitureModel({
         {...dragHandlers}
         onClick={(event) => {
           event.stopPropagation();
-          setSelected({ type: "furniture", id: item.id });
+          if (!presenting) setSelected({ type: "furniture", id: item.id });
         }}
       >
         <FurnitureMaterialContext.Provider value={profile}>
@@ -1024,7 +1056,7 @@ function useWallSurfaceTexture(
     const value = new CanvasTexture(canvas);
     value.colorSpace = SRGBColorSpace;
     value.wrapS = value.wrapT = RepeatWrapping;
-    value.anisotropy = 4;
+    value.anisotropy = 8;
     const scale = Math.max(0.1, surface.scale || 1);
     const sx = (scale * (surface.transform?.repeatX ?? 1)) / tileWidth;
     const sy = (scale * (surface.transform?.repeatY ?? 1)) / tileHeight;
@@ -1124,6 +1156,9 @@ function WallSegmentMaterials({
     segment.y,
     true,
   );
+  const frontImage=useSurfaceMap(front.textureAssetId,frontMap,true),backImage=useSurfaceMap(back.textureAssetId,backMap,true);
+  const frontNormal=useSurfaceMap(front.normalAssetId,frontMap),backNormal=useSurfaceMap(back.normalAssetId,backMap);
+  const frontRoughness=useSurfaceMap(front.roughnessAssetId,frontMap),backRoughness=useSurfaceMap(back.roughnessAssetId,backMap);
   const cap = wall.topCap ?? DEFAULT_WALL_TOP_CAP;
   const useCap = cutTop && cap.enabled;
   return (
@@ -1143,9 +1178,14 @@ function WallSegmentMaterials({
       ))}
       <meshPhysicalMaterial
         attach="material-4"
-        color={front.color}
-        map={frontMap}
-        roughness={front.pbr?.roughness ?? front.roughness}
+        color={frontImage ? "#ffffff" : front.color}
+        map={frontImage ?? frontMap}
+        normalMap={frontNormal}
+        normalScale={new Vector2(front.pbr?.normalScale ?? 1, front.pbr?.normalScale ?? 1)}
+        roughnessMap={frontRoughness}
+        bumpMap={frontNormal ? null : (frontImage ?? frontMap)}
+        bumpScale={Math.min(.02, front.pbr?.bumpScale ?? materialDetailProfile(front.material).bumpScale)}
+        roughness={frontRoughness ? 1 : (front.pbr?.roughness ?? front.roughness)}
         metalness={front.pbr?.metalness ?? 0}
         clearcoat={
           front.pbr?.clearcoat ?? Math.max(0, (1 - front.roughness) * 0.35)
@@ -1156,9 +1196,14 @@ function WallSegmentMaterials({
       />
       <meshPhysicalMaterial
         attach="material-5"
-        color={back.color}
-        map={backMap}
-        roughness={back.pbr?.roughness ?? back.roughness}
+        color={backImage ? "#ffffff" : back.color}
+        map={backImage ?? backMap}
+        normalMap={backNormal}
+        normalScale={new Vector2(back.pbr?.normalScale ?? 1, back.pbr?.normalScale ?? 1)}
+        roughnessMap={backRoughness}
+        bumpMap={backNormal ? null : (backImage ?? backMap)}
+        bumpScale={Math.min(.02, back.pbr?.bumpScale ?? materialDetailProfile(back.material).bumpScale)}
+        roughness={backRoughness ? 1 : (back.pbr?.roughness ?? back.roughness)}
         metalness={back.pbr?.metalness ?? 0}
         clearcoat={
           back.pbr?.clearcoat ?? Math.max(0, (1 - back.roughness) * 0.35)
@@ -1312,11 +1357,12 @@ function WallWithOpenings({
   const electricalPoints = allElectricalPoints.filter(
     (point) => point.wallId === wall.id,
   );
+  const presenting = useContext(PresentationContext);
   const selected = usePlanStore(
       (state) =>
-        state.selected?.type === "wall" && state.selected.id === wall.id,
+        !presenting && state.selected?.type === "wall" && state.selected.id === wall.id,
     ),
-    paintMode = usePlanStore((state) => state.editor3DTool === "paint"),
+    paintMode = usePlanStore((state) => !presenting && state.editor3DTool === "paint"),
     paintBrush = usePlanStore((state) => state.wallPaintBrush),
     setSelected = usePlanStore((state) => state.setSelected),
     setSelectedWallFace = usePlanStore((state) => state.setSelectedWallFace),
@@ -1403,6 +1449,7 @@ function WallWithOpenings({
           onPointerOut={() => paintMode && setPreviewFace(null)}
           onClick={(event) => {
             event.stopPropagation();
+            if (presenting) return;
             const face = (event.face?.normal.z ?? 0) >= 0 ? "front" : "back";
             if (paintMode && paintBrush)
               updateWallFace(wall.id, face, paintBrush);
@@ -1424,14 +1471,14 @@ function WallWithOpenings({
           <WallSegmentMaterials
             wall={wall}
             selected={selected}
-            previewFace={paintMode ? previewFace : null}
+            previewFace={!presenting && paintMode ? previewFace : null}
             preview={paintBrush}
             segment={s}
             cutTop={
               cutView && Math.abs(s.y + s.h / 2 - displayHeight) < 0.00001
             }
           />
-          {(selected || previewFace) && (
+          {(!presenting && (selected || previewFace)) && (
             <Edges color="#1ac58b" lineWidth={1.5} />
           )}
         </mesh>
@@ -1509,7 +1556,7 @@ function WallWithOpenings({
               )
             }
             onToggle={() =>
-              point.kind === "switch" &&
+              !presenting && point.kind === "switch" &&
               updateElectricalPoint(point.id, { isOn: !point.isOn })
             }
           />
@@ -1589,8 +1636,9 @@ function ElectricalModel({
         <pointLight
           position={[0, 0, 0.25]}
           color="#ffe7a0"
-          intensity={1.2}
-          distance={4}
+          intensity={18}
+          distance={6}
+          decay={2}
         />
       )}
     </group>
@@ -1639,16 +1687,23 @@ function OpeningModel({
         />
         <mesh position={[0, 0, 0]}>
           <boxGeometry
-            args={[opening.width - 0.09, opening.height - 0.09, 0.018]}
+            args={[Math.max(.01, opening.width - 0.09), Math.max(.01, opening.height - 0.09), 0.018]}
           />
           <meshPhysicalMaterial
             color="#a9dbe1"
             transparent
             opacity={Math.max(0.12, 1 - opening.transparency)}
-            roughness={0.08}
-            metalness={0.08}
+            roughness={0.055}
+            metalness={0}
+            clearcoat={1}
+            clearcoatRoughness={0.08}
+            ior={1.52}
           />
         </mesh>
+        {[-1,1].map(side=><group key={`window-trim-${side}`} position={[0,0,side*(thickness/2+.015)]}>
+          {[-1,1].map(edge=><BoxPart key={edge} position={[edge*(opening.width/2+.018),0,0]} scale={[.036,opening.height+.072,.025]} color={opening.color}/>)}
+          {[-1,1].map(edge=><BoxPart key={`horizontal-${edge}`} position={[0,edge*(opening.height/2+.018),0]} scale={[opening.width,.036,.025]} color={opening.color}/>)}
+        </group>)}
         {Array.from({ length: opening.leaves - 1 }, (_, i) => (
           <BoxPart
             key={i}
@@ -1738,89 +1793,7 @@ function DoorLeaf({
   );
 }
 
-function ArchitecturalLighting({
-  bounds,
-  quality,
-}: {
-  bounds: ReturnType<typeof calculateProjectBounds>;
-  quality: "performance" | "balanced" | "high" | "ultra";
-}) {
-  const centerX = bounds?.centerX ?? 0;
-  const centerZ = bounds?.centerY ?? 0;
-  const span = Math.max(bounds?.width ?? 5, bounds?.height ?? 5, 4);
-  const target = useMemo(() => new Object3D(), []);
-  const profile = getGraphicsQualityProfile(quality);
-  const advanced = quality === "high" || quality === "ultra";
-  const resolution = profile.shadowMapSize;
-  // Tight shadow frustum, sized to the whole project rather than a fixed world area.
-  const shadowExtent = span * 0.85 + 2;
-  return (
-    <>
-      {quality !== "performance" && (
-        <Environment
-          key={quality}
-          resolution={quality === "ultra" ? 512 : advanced ? 256 : 128}
-          frames={1}
-          environmentIntensity={profile.environmentIntensity}
-        >
-          {/* Broad neutral studio sources provide material reflections.
-              This is procedural studio lighting, not a photographic HDRI. */}
-          <Lightformer
-            intensity={2.1}
-            color="#fff7ed"
-            position={[4, 6, 2]}
-            rotation={[Math.PI / 2, 0, 0]}
-            scale={[8, 8, 1]}
-          />
-          <Lightformer
-            intensity={1.15}
-            color="#e9f1ff"
-            position={[-5, 3, 0]}
-            rotation={[0, Math.PI / 2, 0]}
-            scale={[6, 5, 1]}
-          />
-          <Lightformer
-            intensity={0.85}
-            color="#ffffff"
-            position={[0, 3, -5]}
-            scale={[6, 4, 1]}
-          />
-        </Environment>
-      )}
-      <hemisphereLight
-        args={["#eef4ff", "#b5a99a", quality === "performance" ? 0.85 : 0.55]}
-      />
-      <group position={[centerX, 0, centerZ]}>
-        <primitive object={target} />
-        <directionalLight
-          target={target}
-          castShadow
-          color="#fff4e5"
-          position={[span * 0.85, span * 1.1, span * 0.55]}
-          intensity={quality === "performance" ? 1.6 : 1.35}
-          shadow-radius={quality === "ultra" ? 3 : advanced ? 2.5 : 1.5}
-          shadow-mapSize={[resolution, resolution]}
-          shadow-camera-left={-shadowExtent}
-          shadow-camera-right={shadowExtent}
-          shadow-camera-top={shadowExtent}
-          shadow-camera-bottom={-shadowExtent}
-          shadow-camera-near={0.1}
-          shadow-camera-far={span * 5 + 5}
-          shadow-bias={-0.00012}
-          shadow-normalBias={0.012}
-        />
-        <directionalLight
-          color="#eaf2ff"
-          position={[-span * 0.7, span * 0.8, -span * 0.5]}
-          intensity={quality === "performance" ? 0.15 : 0.32}
-          target={target}
-        />
-      </group>
-    </>
-  );
-}
-
-export function Editor3DInteractive() {
+export function Editor3DInteractive({ onReturn2D }: { onReturn2D?: () => void } = {}) {
   const project = usePlanStore((state) =>
       visibleProject3D(activeProject(state)),
     ),
@@ -1829,9 +1802,10 @@ export function Editor3DInteractive() {
     selectedWallFace = usePlanStore((state) => state.selectedWallFace),
     setSelected = usePlanStore((state) => state.setSelected),
     addFurniture = usePlanStore((state) => state.addFurniture),
-    quality = usePlanStore((state) => state.graphicsQuality ?? "balanced"),
+    editorQuality = usePlanStore((state) => state.graphicsQuality ?? "balanced"),
     tool = usePlanStore((state) => state.editor3DTool),
     setTool = usePlanStore((state) => state.setEditor3DTool),
+    setGraphicsQuality = usePlanStore((state) => state.setGraphicsQuality),
     setPaintBrush = usePlanStore((state) => state.setWallPaintBrush),
     pendingPlanned = usePlanStore((state) => state.pendingPlannedFurniture),
     placePendingPlanned = usePlanStore(
@@ -1870,9 +1844,22 @@ export function Editor3DInteractive() {
     },
     [project.walls, selected, selectedWallFace, setPaintBrush, setTool],
   );
+  const [studio, setStudio] = useState(false);
+  const [rendererKey, setRendererKey] = useState(0);
+  const [graphicsFailure, setGraphicsFailure] = useState<string | null>(null);
+  const [exposure, setExposure] = useState(1);
+  const [request, setRequest] = useState<RenderRequest | null>(null);
+  const [result, setResult] = useState<RenderResult | null>(null);
+  const [importStatus, setImportStatus] = useState("");
+  const [importing, setImporting] = useState(false);
+  const inputModel = useRef<HTMLInputElement>(null);
+  const composer = useRef<EffectComposer>(null);
+  const quality = studio ? "ultra" : editorQuality;
+  const busy = !!request && result?.id !== request.id;
   const [cameraMode, setCameraMode] = useState<CameraMode>("perspective"),
     [wallMode, setWallMode] = useState<WallDisplayMode>("full"),
     [presentation, setPresentation] = useState(false),
+    [lighting, setLighting] = useState<VisualLightingPreset>("studio"),
     [refitKey, setRefitKey] = useState(0),
     [metrics, setMetrics] = useState<SceneMetrics>({
       fps: 0,
@@ -1881,6 +1868,16 @@ export function Editor3DInteractive() {
       textures: 0,
       geometries: 0,
     });
+  const retryRenderer = useCallback(() => {
+    setGraphicsFailure(null);
+    setRendererKey((value) => value + 1);
+  }, []);
+  const reduceGraphicsQuality = useCallback(() => {
+    setGraphicsQuality("performance");
+    setStudio(false);
+    setPresentation(false);
+    retryRenderer();
+  }, [retryRenderer, setGraphicsQuality]);
   const building = useMemo(()=>vertical(project),[project]);
   const floorHoles = useMemo(()=>openingsFor(building,building.activeId),[building]);
   const bounds = useMemo(() => calculateProjectBounds(project), [project]),
@@ -1907,7 +1904,7 @@ export function Editor3DInteractive() {
     },
     [bounds?.centerX, bounds?.centerY, cameraMode, wallMode],
   );
-  useKeyboardShortcuts3D(changeTool);
+  useKeyboardShortcuts3D(changeTool,!presentation);
   useEffect(() => {
     const start = (event: Event) =>
       setPendingFurniture((event as CustomEvent<string>).detail);
@@ -1916,21 +1913,33 @@ export function Editor3DInteractive() {
       window.removeEventListener("arqplan:place-furniture-3d", start);
   }, []);
   const placing = Boolean(pendingFurniture || pendingPlanned);
+  const closeStudio = () => {setStudio(false); setPresentation(false); setRequest(null); setResult(null); setExposure(1);};
+  const importModel = async (file: File) => {
+    const projectId = usePlanStore.getState().activeProjectId;
+    setImporting(true); setImportStatus("");
+    try {const model = await importLocalModel(file); if (usePlanStore.getState().activeProjectId !== projectId) throw new Error("O projeto foi alterado durante a importação. Importe novamente no projeto desejado."); addFurniture(LOCAL_MODEL_DEFINITION, undefined, undefined, {name:model.name, width:model.width, depth:model.depth, height:model.height, customProperties:{localModelAssetId:model.assetId}}); setImportStatus("Modelo importado. Você pode mover, girar e redimensionar.");}
+    catch(error) {setImportStatus(error instanceof Error ? error.message : "Não foi possível importar o modelo.");}
+    finally {setImporting(false);}
+  };
   return (
     <div className={`editor3d${presentation ? " presentation-mode" : ""}`}>
+      <GraphicsErrorBoundary
+        key={rendererKey}
+        onRetry={retryRenderer}
+        onReduceQuality={reduceGraphicsQuality}
+        onReturn2D={onReturn2D}
+      >
       <Canvas
-        shadows={{ type: PCFShadowMap }}
-        dpr={[1, getGraphicsQualityProfile(quality).dpr]}
-        gl={{
-          antialias: true,
-          powerPreference: "high-performance",
-          toneMapping: ACESFilmicToneMapping,
-          toneMappingExposure: getGraphicsQualityProfile(quality).exposure,
-        }}
+        shadows={GRAPHICS_SHADOWS}
+        dpr={getGraphicsQualityProfile(quality).dpr}
+        gl={getRendererConfig(quality, exposure)}
+        fallback={<GraphicsRecoveryPanel reason="WebGL não está disponível neste dispositivo."
+          onRetry={retryRenderer} onReduceQuality={reduceGraphicsQuality} onReturn2D={onReturn2D} />}
         onPointerMissed={() =>
-          !placing && !draggingFurniture && setSelected(null)
+          !presentation && !placing && !draggingFurniture && setSelected(null)
         }
       >
+        <WebGLContextGuard onLost={setGraphicsFailure} onRestored={retryRenderer} />
         <color
           attach="background"
           args={[
@@ -1941,7 +1950,9 @@ export function Editor3DInteractive() {
                 : "#edf0ed",
           ]}
         />
-        <ArchitecturalLighting bounds={bounds} quality={quality} />
+        <SceneLighting bounds={bounds} quality={quality} preset={lighting} sceneHeight={Math.max(3, ...project.walls.map(w => w.height))} exposure={exposure} />
+        {presentation && <StudioGround bounds={bounds} />}
+        <DecorativeLights furniture={project.furniture ?? []} preset={lighting} quality={quality} />
         {!presentation && (
           <Grid
             args={[30, 30]}
@@ -1953,6 +1964,7 @@ export function Editor3DInteractive() {
             infiniteGrid
           />
         )}
+        <PresentationContext.Provider value={presentation}>
         <AreaGround3D project={project} floorId={building.activeId}/>
         <VerticalGeometry model={building} floorId={building.activeId}/>
         {!project.rooms.length && !floorHoles.length &&
@@ -1986,6 +1998,7 @@ export function Editor3DInteractive() {
             onDraggingChange={setDraggingFurniture}
           />
         ))}
+        </PresentationContext.Provider>
         {!presentation && (
           <Dimensions3D
             rooms={project.rooms}
@@ -2012,7 +2025,7 @@ export function Editor3DInteractive() {
           enabled={
             !placing &&
             !draggingFurniture &&
-            (tool === "navigate" || !transformActive)
+            (presentation || tool === "navigate" || !transformActive)
           }
         />
         <ScenePerformanceMonitor onUpdate={setMetrics} />
@@ -2033,25 +2046,12 @@ export function Editor3DInteractive() {
             onPlace={placePendingPlanned}
           />
         )}
-        {(quality === "high" || quality === "ultra") && (
-          <EffectComposer
-            key={quality}
-            multisampling={0}
-            frameBufferType={HalfFloatType}
-            enableNormalPass={false}
-          >
-            <N8AO
-              aoRadius={quality === "ultra" ? 0.5 : 0.35}
-              intensity={quality === "ultra" ? 1.35 : 1.1}
-              distanceFalloff={1}
-              halfRes={quality !== "ultra"}
-              quality={quality === "ultra" ? "ultra" : "high"}
-            />
-            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-            <SMAA />
-          </EffectComposer>
-        )}
+        <SceneEffects quality={quality} composerRef={composer} />
+        {studio && <RenderCapture request={request} composer={composer} onResult={setResult}/>}
       </Canvas>
+      </GraphicsErrorBoundary>
+      {graphicsFailure && <GraphicsRecoveryPanel reason={graphicsFailure}
+        onRetry={retryRenderer} onReduceQuality={reduceGraphicsQuality} onReturn2D={onReturn2D} />}
       {!presentation && (
         <>
           <Editor3DToolbar
@@ -2059,19 +2059,21 @@ export function Editor3DInteractive() {
             onToolChange={changeTool}
             hasFurniture={selected?.type === "furniture"}
           />
-          <GraphicsQualitySelector />
+          <GraphicsQualitySelector lighting={lighting} onLightingChange={setLighting} />
         </>
       )}
-      <SceneViewControls
+      {!presentation && <div className="studio-launcher"><input ref={inputModel} hidden type="file" accept=".glb,.gltf" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file) void importModel(file);}}/><button disabled={importing || placing} onClick={()=>inputModel.current?.click()}>{importing?"Importando…":"Importar GLB / glTF"}</button><button disabled={placing || importing} onClick={()=>{setSelected(null);setStudio(true);setPresentation(true);setResult(null);}}>Render Studio</button>{importStatus&&<output role="status" onClick={()=>setImportStatus("")}>{importStatus} ×</output>}</div>}
+      {studio && <RenderStudioPanel lighting={lighting} onLighting={setLighting} exposure={exposure} onExposure={setExposure} cameraMode={cameraMode} onCameraMode={setCameraMode} wallMode={wallMode} onWallMode={setWallMode} onClose={closeStudio} busy={busy} result={result} onExport={(width,height,format)=>setRequest({id:Date.now(),width,height,format})}/>}
+      {!studio && <SceneViewControls
         cameraMode={cameraMode}
         wallMode={wallMode}
         presentation={presentation}
         metrics={metrics}
         onCameraMode={setCameraMode}
         onWallMode={setWallMode}
-        onPresentation={() => setPresentation((value) => !value)}
+        onPresentation={() => { if (!presentation) setSelected(null); setPresentation((value) => !value); }}
         onRefit={() => setRefitKey((value) => value + 1)}
-      />
+      />}
       {!presentation && (
         <div className="view-help">
           <b>
@@ -2107,16 +2109,13 @@ export function Editor3D() {
   return (
     <div className="editor3d">
       <Canvas
-        shadows={{ type: PCFShadowMap }}
-        dpr={[1, getGraphicsQualityProfile(quality).dpr]}
-        gl={{
-          toneMapping: ACESFilmicToneMapping,
-          toneMappingExposure: getGraphicsQualityProfile(quality).exposure,
-        }}
+        shadows={GRAPHICS_SHADOWS}
+        dpr={getGraphicsQualityProfile(quality).dpr}
+        gl={getRendererConfig(quality)}
         camera={{ position: [7, 8, 9], fov: 46 }}
       >
         <color attach="background" args={["#edf0ed"]} />
-        <ArchitecturalLighting bounds={bounds} quality={quality} />
+        <SceneLighting bounds={bounds} quality={quality} />
         <Grid
           args={[30, 30]}
           cellSize={0.5}
@@ -2170,24 +2169,7 @@ export function Editor3D() {
           maxDistance={30}
           maxPolarAngle={Math.PI / 2.02}
         />
-        {(quality === "high" || quality === "ultra") && (
-          <EffectComposer
-            key={quality}
-            multisampling={0}
-            frameBufferType={HalfFloatType}
-            enableNormalPass={false}
-          >
-            <N8AO
-              aoRadius={quality === "ultra" ? 0.5 : 0.35}
-              intensity={quality === "ultra" ? 1.35 : 1.1}
-              distanceFalloff={1}
-              halfRes={quality !== "ultra"}
-              quality={quality === "ultra" ? "ultra" : "high"}
-            />
-            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-            <SMAA />
-          </EffectComposer>
-        )}
+        <SceneEffects quality={quality} />
       </Canvas>
       <div className="view-help">
         <b>Visualização 3D sincronizada</b>

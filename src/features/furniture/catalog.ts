@@ -9,6 +9,7 @@ import { professionalCatalog } from "./catalog/professional";
 import { scenariosCatalog } from "./catalog/scenarios";
 import { visualVariations } from "./catalog/visualVariations";
 import { polyHavenCatalog } from "./catalog/polyhaven";
+import { grassCatalog } from "../landscaping/catalog/grassCatalog";
 
 /* =========================================
    TYPES
@@ -52,6 +53,7 @@ const essentials = makeCatalog("Jantar", [
   ] as const satisfies readonly CatalogSpec[]),
 
   makeCatalog("Decoração", [
+    ["local-model-imported", "Modelo 3D importado", "decor", 1, 1, 1, "Importados"],
     ["plant", "Planta decorativa", "plant", 0.55, 0.55, 1.2, "Plantas"],
     ["rug-geometry", "Tapete geométrico", "rug", 1.6, 2.3, 0.02, "Tapetes"],
   ] as const satisfies readonly CatalogSpec[]),
@@ -104,6 +106,7 @@ export function hasRealisticModel(definition: FurnitureDefinition): boolean {
 ========================================= */
 
 const catalogSources = [
+  { name: "Paisagismo profissional", items: grassCatalog },
   { name: "Variações humanizadas", items: visualVariations },
   { name: "Cenários", items: scenariosCatalog },
   {

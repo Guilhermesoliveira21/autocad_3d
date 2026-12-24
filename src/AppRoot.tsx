@@ -45,6 +45,8 @@ import { FurnitureCatalog } from "./features/furniture/FurnitureCatalog";
 import { OpeningsCatalog } from "./features/construction/OpeningCatalogView";
 import { DimensionSettingsPanel } from "./features/dimensions/DimensionSettings";
 import { FURNITURE_CATALOG, getDefinition } from "./features/furniture/catalog";
+import { GrassProperties } from "./features/landscaping/components/GrassProperties";
+import { isGrassDefinition } from "./features/landscaping/catalog/grassCatalog";
 import { WallProperties } from "./features/walls/WallProperties";
 import { calculateWallAngle } from "./features/walls/wallGeometry";
 import { ElectricalCatalog } from "./features/electrical/components/ElectricalCatalog";
@@ -70,6 +72,7 @@ import "./Editor.css";
 import "./features/workspace/workspace.css";
 import "./features/documentation/documentation.css";
 import "./features/furniture/furniture.css";
+import "./features/landscaping/landscaping.css";
 import "./features/construction/construction.css";
 import "./features/dimensions/dimensions.css";
 import "./features/walls/walls.css";
@@ -788,7 +791,7 @@ export default function AppRoot({
                 <div className="loading-3d">Preparando ambiente 3D…</div>
               }
             >
-              {wholeBuilding ? <VerticalPreview key={floorKey} project={project}/> : <Editor3D key={floorKey} />}
+              {wholeBuilding ? <VerticalPreview key={floorKey} project={project}/> : <Editor3D key={floorKey} onReturn2D={() => setView("2d")} />}
             </Suspense>
           )}
         </section>
@@ -1825,6 +1828,7 @@ export default function AppRoot({
           )}
           {furniture && (
             <div className="property-form furniture-properties">
+              {isGrassDefinition(furniture.definitionId) && <GrassProperties item={furniture} onUpdate={patch => store.updateFurniture(furniture.id, patch)} onReplace={definitionId => store.replaceFurniture(furniture.id, definitionId, true)}/>}
               <h3 className="pro-property-heading">Identificação do móvel</h3>
               <Field
                 label="Nome"
