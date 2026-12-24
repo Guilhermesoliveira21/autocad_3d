@@ -1,10 +1,10 @@
 export class ImportExchangeError extends Error {
-  constructor(message: string, readonly code: string) {
-    super(message)
-    this.name = 'ImportExchangeError'
-  }
-}
+  public readonly code: string;
 
-export function abortIfRequested(signal?: AbortSignal) {
-  if (signal?.aborted) throw new DOMException('Importação cancelada.', 'AbortError')
+  constructor(message: string, code: string) {
+    super(message);
+
+    this.name = "ImportExchangeError";
+    this.code = code;
+  }
 }
