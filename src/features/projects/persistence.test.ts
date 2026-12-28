@@ -22,3 +22,17 @@ describe('recuperação da persistência local', () => {
       .toEqual([validProject])
   })
 })
+
+
+describe('compatibilidade das coleções locais', () => {
+  it('recupera projetos anteriores às coleções opcionais sem alterar a entrada', () => {
+    const legacy = { id: 'old', name: 'Legado', walls: [], rooms: [] }
+    const [restored] = sanitizePersistedProjects([legacy])
+    expect(restored).toMatchObject({ ...legacy, furniture: [], openings: [], measurements: [], electricalPoints: [], electricalCircuits: [], electricalPaths: [] })
+    expect(legacy).not.toHaveProperty('furniture')
+  })
+  it.each(['furniture', 'openings', 'measurements', 'electricalPoints', 'electricalCircuits', 'electricalPaths'])('não converte coleção corrompida %s em coleção vazia', key => {
+    expect(sanitizePersistedProjects([{ ...validProject, [key]: null }])).toEqual([])
+    expect(sanitizePersistedProjects([{ ...validProject, [key]: {} }])).toEqual([])
+  })
+})

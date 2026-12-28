@@ -116,7 +116,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  */
 export function sanitizePersistedProjects(value: unknown): Project[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((candidate): candidate is Project => {
+  const optionalCollections = ['furniture', 'openings', 'measurements', 'electricalPoints', 'electricalCircuits', 'electricalPaths'] as const;
+  const compatible = value.map(candidate => {
+    if (!isRecord(candidate)) return candidate;
+    return { ...candidate, ...Object.fromEntries(optionalCollections.map(key => [key, candidate[key] === undefined ? [] : candidate[key]])) };
+  });
+  return compatible.filter((candidate): candidate is Project => {
     if (!isRecord(candidate)) return false;
     return (
       typeof candidate.id === "string" &&
@@ -124,7 +129,7 @@ export function sanitizePersistedProjects(value: unknown): Project[] {
       typeof candidate.name === "string" &&
       Array.isArray(candidate.walls) &&
       Array.isArray(candidate.rooms) &&
-      Array.isArray(candidate.furniture)
+      optionalCollections.every(key => Array.isArray(candidate[key]))
     );
   });
 }

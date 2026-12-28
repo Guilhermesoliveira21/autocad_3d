@@ -102,3 +102,9 @@ node scripts/validate-landing.mjs
 ```
 
 Os scripts esperam Chrome com depuração remota na porta `9225` e o Vite em `http://127.0.0.1:4175/`.
+
+## Auditoria incremental — 28/12/2026
+
+Correções de compatibilidade local e validação geométrica de importação: 115 testes Vitest e 15 regressões core aprovados; TypeScript/build aprovados. A Fase 1 permanece em desenvolvimento.
+
+Consulte [AUDIT_REPORT.md](./AUDIT_REPORT.md), [TEST_REPORT.md](./TEST_REPORT.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [BUSINESS_RULES.md](./BUSINESS_RULES.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), [SECURITY.md](./SECURITY.md), [PERFORMANCE.md](./PERFORMANCE.md) e [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).

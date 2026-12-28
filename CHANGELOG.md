@@ -1,4 +1,12 @@
 # Changelog
+## 28/12/2026 — Auditoria e compatibilidade
+
+- Recuperação de projetos legados sem coleções opcionais; entrada original preservada.
+- Validação de geometria básica de aberturas, cotas e trajetos na importação JSON.
+- Validação do envelope vertical e geometrias armazenadas em pavimentos inativos antes da prévia.
+- 23 testes novos; 115 Vitest e 15 regressões core aprovados. TypeScript e build aprovados; 25 avisos de lint anteriores permanecem.
+- Relatórios de auditoria, testes, arquitetura, regras, segurança, desempenho, API e limitações; ADR de compatibilidade.
+- Nenhuma dependência adicionada. Formato e chave de persistência mantidos. Fase 1 ainda em desenvolvimento.
 
 ## PRO 01 — 24/12/2026
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Project } from '@/types'
+import { validateVerticalBackup } from '@/features/vertical/model'
 import { ImportExchangeError } from '../domain/errors'
 
 const MAX_ENTITIES_PER_COLLECTION = 100_000
@@ -10,6 +11,12 @@ const pointSchema = z.object({ x: coordinate, y: coordinate })
 const wallSchema = entitySchema.extend({ start: pointSchema, end: pointSchema, thickness: positive, height: positive })
 const roomSchema = entitySchema.extend({ x: coordinate, y: coordinate, width: positive, length: positive })
 const furnitureSchema = entitySchema.extend({ x: coordinate, y: coordinate, width: positive, depth: positive, height: positive, elevation: coordinate, rotation: coordinate, definitionId: z.string(), name: z.string(), color: z.string(), category: z.string(), material: z.string() })
+const measurementSchema = entitySchema.extend({ start: pointSchema, end: pointSchema })
+const electricalPathSchema = entitySchema.extend({ points: z.array(pointSchema).min(2).max(MAX_ENTITIES_PER_COLLECTION), elevation: coordinate })
+const openingSchema = entitySchema.extend({
+  wallId: z.string().min(1), kind: z.enum(['door', 'window']),
+  width: positive, height: positive, offset: coordinate.nonnegative(), sillHeight: coordinate.nonnegative(),
+})
 const layerSchema = entitySchema.extend({ name: z.string().min(1).max(256) })
 const projectSchema = z.object({
   id: z.string().min(1).max(256),
@@ -19,15 +26,20 @@ const projectSchema = z.object({
   walls: z.array(wallSchema).max(MAX_ENTITIES_PER_COLLECTION),
   rooms: z.array(roomSchema).max(MAX_ENTITIES_PER_COLLECTION),
   furniture: z.array(furnitureSchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
-  openings: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
-  measurements: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
+  openings: z.array(openingSchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
+  measurements: z.array(measurementSchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
   electricalPoints: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
   electricalCircuits: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
-  electricalPaths: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
+  electricalPaths: z.array(electricalPathSchema).max(MAX_ENTITIES_PER_COLLECTION).optional().default([]),
   areas: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION).optional(),
   layers: z.array(layerSchema).max(10_000).optional(),
   activeLayerId: z.string().max(256).optional(),
-  vertical: z.unknown().optional(),
+  vertical: z.object({
+    activeId: z.string().min(1),
+    levels: z.array(entitySchema.extend({ name: z.string(), elevation: coordinate, height: positive, content: z.record(z.string(), z.unknown()).optional() })).min(1).max(1000),
+    slabs: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION),
+    stairs: z.array(entitySchema).max(MAX_ENTITIES_PER_COLLECTION),
+  }).passthrough().optional(),
   documentation: z.unknown().optional(),
 }).passthrough()
 
@@ -47,7 +59,7 @@ function inspectUntrustedValue(value: unknown, depth = 0, budget = { nodes: 0 })
   }
 }
 
-function assertUniqueIds(project: Project) {
+function assertUniqueIds(project: Partial<Record<'walls' | 'rooms' | 'furniture' | 'openings' | 'measurements' | 'electricalPoints' | 'electricalCircuits' | 'electricalPaths' | 'areas', { id: string }[]>>) {
   const collections = ['walls', 'rooms', 'furniture', 'openings', 'measurements', 'electricalPoints', 'electricalCircuits', 'electricalPaths', 'areas'] as const
   for (const collection of collections) {
     const values = project[collection] ?? []
@@ -66,6 +78,18 @@ export function validateProject(value: unknown): Project {
   }
   const project = result.data as unknown as Project
   assertUniqueIds(project)
+  try {
+    validateVerticalBackup(project)
+  } catch (error) {
+    throw new ImportExchangeError(error instanceof Error ? error.message : 'Pavimentos inválidos.', 'INVALID_PROJECT')
+  }
+  // Inactive floors become the editor's root collections when selected.
+  for (const level of project.vertical?.levels ?? []) {
+    if (!level.content) continue
+    const floor = projectSchema.safeParse({ ...project, ...level.content, vertical: undefined })
+    if (!floor.success) throw new ImportExchangeError(`Conteúdo inválido no pavimento ${level.name}.`, 'INVALID_PROJECT')
+    assertUniqueIds(floor.data)
+  }
   return structuredClone(project)
 }
 

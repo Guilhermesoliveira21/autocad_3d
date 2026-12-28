@@ -47,3 +47,18 @@ O roadmap segue a ordem de dependência do produto. Uma fase só deve ser promov
 ## Fase 8 — Homologação final
 
 - Executar matriz de navegadores, regressão visual, E2E, acessibilidade, performance e build limpo.
+
+## Prioridade após auditoria de 28/12/2026
+
+| Entrega | Estado | Critério de avanço |
+|---|---|---|
+| Compatibilidade de coleções locais legadas | Validada | Regressões aprovadas |
+| Validação geométrica de importação desta etapa | Validada | 23 novos casos; limites em AUDIT_REPORT.md |
+| Fase 1 completa | Em desenvolvimento | Resolver recuperação de dados, validação restante e homologação E2E |
+| Persistência recuperável | Não iniciada | Quota/falha não gera falso sucesso; projeto corrompido preservado para recuperação |
+| Embaçamento 3D | Em desenvolvimento | Reproduzir e comparar capturas controladas; não há correção visual homologada |
+| Homologação visual nesta execução | Bloqueada | Preparar navegador isolado e ambiente CDP |
+| Backend SaaS e multi-tenancy | Não iniciada | API real e testes de isolamento |
+| IA e cobrança | Não iniciada | Integrações reais autorizadas e verificadas |
+
+Etapas seguintes: concluir estabilidade; consolidar CAD/precisão; arquitetura e pavimentos; renderização; marcenaria/fabricação; biblioteca; documentação; complementares; UX; backend SaaS; IA; gestão comercial. Implementar uma entrega verificável por vez, sem promover fases sobre bloqueadores críticos.
