@@ -100,6 +100,8 @@ export type FloorFinish = SurfaceMaps & {
   pricePerSquareMeter: number;
 };
 export type Room = LayeredEntity & {
+  source?: "walls";
+  boundaryWallIds?: string[];
   locked?: boolean;
   showDimensions?: boolean;
   cutouts?: import("./features/geometry/roomShape").Cutout[];

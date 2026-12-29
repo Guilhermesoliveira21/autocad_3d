@@ -9,3 +9,7 @@
 .brand>.brand-logo{width:auto;height:auto;display:inline-flex;background:none;border-radius:0;color:inherit}
 .brand .brand-name small{margin:0;padding-left:1px;align-self:auto;color:var(--brand-muted)}
 .mockup-brand{font-size:0}.mockup-brand svg{display:none}.mockup-brand:before{content:"";width:17px;height:17px;display:block;background:url('/brand-icon.svg') center/contain no-repeat}.mockup-brand:after{content:"AP";font-size:9px;font-weight:800}
+
+.brand-name-light small { color: #52646f; }
+.brand-name-light .brand-word b:last-child { color: #08734f; }
+.auth-shell[data-theme=light] :is(.auth-text-link, .auth-switch a) { color: #08734f; }

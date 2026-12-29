@@ -263,6 +263,7 @@ export function Editor2D({
   useEffect(()=>{
     if(!cadActive)return;
     const keydown=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented||document.querySelector('[role="dialog"][aria-modal="true"]'))return;
       const target=e.target;if(target instanceof HTMLElement&&(target.isContentEditable||target.closest("input,textarea,select,[role=textbox]")))return;
       if(!(e.ctrlKey||e.metaKey)||e.altKey||e.repeat)return;
       const key=e.key.toLowerCase();
@@ -326,6 +327,7 @@ export function Editor2D({
   }, [movementWarning, clearMovementWarning]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if(event.defaultPrevented||document.querySelector('[role="dialog"][aria-modal="true"]'))return;
       if (tool !== "wall" || !wallDrawingActive) return;
       const target = event.target as HTMLElement;
       if (
@@ -783,7 +785,7 @@ export function Editor2D({
             </Group>
           )}
           {(showDetectedRooms || project.rooms.length === 0) && (
-            <WallPolygonRooms walls={visibleWalls} scale={scale} />
+            <WallPolygonRooms walls={visibleWalls} scale={scale} showFill={false} />
           )}
           {visibleWalls.map((wall) => (
             <WallElement

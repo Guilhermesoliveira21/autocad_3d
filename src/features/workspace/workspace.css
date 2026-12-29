@@ -724,3 +724,35 @@
 .app-shell.workspace-pro .workspace.left-closed .leftbar {
   overflow: hidden !important;
 }
+
+/* UX audit: predictable focus, compact project actions and profile shortcuts. */
+.ux-skip { position: fixed; left: 16px; top: -80px; z-index: 1000; padding: 12px; background: #fff; color: #14533f; border: 2px solid #17664f; }
+.ux-skip:focus { top: 8px; }
+.ux-profile { display: grid; gap: 3px; font-size: 10px; color: var(--pro-muted); }
+.ux-profile select { max-width: 175px; padding: 5px; font-size: 12px; border: 1px solid var(--pro-border); border-radius: 5px; background: var(--pro-panel); color: var(--pro-text); }
+.ux-profile-badge { font-size: 10px; font-weight: 400; color: var(--pro-muted); }
+.ux-priority { padding: 10px; border-bottom: 1px solid var(--pro-border); }
+.ux-priority > b { display: block; margin-bottom: 7px; font-size: 11px; }
+.ux-priority > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.ux-priority button { display: flex; align-items: center; gap: 4px; padding: 7px; border-radius: 5px; border: 1px solid var(--pro-border); background: var(--pro-panel); color: var(--pro-text); font-size: 11px; cursor: pointer; }
+.ux-priority button[aria-pressed=true] { background: var(--pro-active); color: var(--pro-accent); }
+.ux-priority p { font-size: 11px; line-height: 1.5; color: var(--pro-muted); }
+.workspace-pro .header-actions .pro-menu > button { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--pro-border); border-radius: 6px; background: var(--pro-panel); color: var(--pro-text); }
+.workspace-pro .header-actions .pro-dropdown { left: auto; right: 0; }
+.workspace-pro .pro-dropdown button:focus-visible { background: var(--pro-active); outline-offset: -2px; }
+.workspace-pro .toast { max-width: min(640px, calc(100vw - 32px)); white-space: normal; }
+.workspace-pro .modal { max-height: calc(100dvh - 40px); overflow: auto; }
+.workspace-pro .topbar { position: relative; z-index: 30; }
+.workspace-pro .header-actions { margin-left: auto; }
+
+.ux-profile { line-height: 1.2; }
+.ux-profile select { height: 26px; padding-block: 4px; line-height: 16px; }
+
+/* Contrast fixes verified with axe; canvas/material colors are unchanged. */
+.workspace-pro { --pro-muted: #53655c; }
+.workspace-pro.workspace-dark { --pro-muted: #b1c3b8; }
+.workspace-pro :is(.save-state, .view-switch button, .library-nav button span, .empty-canvas > span, .properties-title small, .no-selection p, .brand .brand-name small) { color: var(--pro-muted); }
+.workspace-pro .view-switch button.active { color: var(--pro-text); }
+.workspace-pro .header-actions .primary { background: #08734f; border-color: #08734f; color: #fff; }
+.workspace-pro:not(.workspace-dark) .brand-word b:last-child { color: #08734f; }
+.workspace-dark .tips > b { color: #ecc59e; }

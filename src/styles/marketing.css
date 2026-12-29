@@ -17,3 +17,7 @@
 .marketing-kicker{max-width:100%;white-space:normal}
 @media(max-width:980px){.hero-grid{grid-template-columns:minmax(0,1fr)}.hero-content,.hero-visual{width:100%;max-width:100%;min-width:0}}
 @media(max-width:700px){.marketing-kicker{font-size:11px;line-height:1.45}.hero-content h1{overflow-wrap:normal;word-break:normal}}
+
+.product-mockup .plan-room span small { color: #475b52; }
+.product-mockup .mock-properties :is(small,label) { color: #52645b; }
+.product-mockup .mock-properties output { display: block; padding: 7px; margin-top: 5px; border: 1px solid #d5dfda; border-radius: 4px; background: #fff; color: #344a3f; font-size: inherit; }

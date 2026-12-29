@@ -8,7 +8,10 @@ import { useNavigate } from "react-router-dom";
 import { paths } from "./app/router/paths";
 import { AreaProperties } from "./features/areas/AreaProperties";
 import { areaMetrics } from "./features/areas/model";
-import { WorkspaceMenu, useWorkspacePreferences } from "./features/workspace/WorkspaceControls";
+import { WorkspaceMenu, WorkspaceContextMenu } from "./features/workspace/WorkspaceControls";
+import { PROFILES, useWorkspacePreferences } from "./features/workspace/preferences";
+import { useDialogFocus } from "./shared/hooks/useDialogFocus";
+import { enableUxMetrics, recordUxClick, recordUxTool, startUxFlow, finishUxFlow, abandonUxFlows, downloadUxMetrics, resetUxMetrics } from "./features/workspace/uxMetrics";
 import {
   Box,
   Maximize, Moon, Sun, Star, PanelLeft, PanelRight, Terminal, Eye,
@@ -30,14 +33,12 @@ import {
   Redo2,
   Ruler,
   Save,
-  Search,
   Settings2,
   Shapes,
   Sparkles,
   Square,
   Trash2,
   Undo2,
-  Upload,
   X,
   Zap,
 } from "lucide-react";
@@ -69,6 +70,8 @@ import {
 } from "./features/editor3d/materialProfiles";
 import "./App.css";
 import "./Editor.css";
+import "./features/workspace/beginner.css";
+import { BeginnerGuide, PaintSwatches } from "./features/workspace/BeginnerGuide";
 import "./features/workspace/workspace.css";
 import "./features/documentation/documentation.css";
 import "./features/furniture/furniture.css";
@@ -161,9 +164,19 @@ export default function AppRoot({
   const commandRef=useRef<HTMLInputElement>(null);
   const shellRef=useRef<HTMLDivElement>(null);
   const [projectsOpen, setProjectsOpen] = useState(false),
-    [toast, setToast] = useState(""),
-    [leftOpen, setLeftOpen] = useState(true),
-    [rightOpen, setRightOpen] = useState(true);
+    [toast, setToast] = useState("");
+  const leftOpen = prefs.leftOpen, rightOpen = prefs.rightOpen;
+  const setLeftOpen = (value: boolean | ((open: boolean) => boolean)) => setPrefs(old => ({...old, leftOpen: typeof value === 'function' ? value(old.leftOpen) : value}));
+  const setRightOpen = (value: boolean | ((open: boolean) => boolean)) => setPrefs(old => ({...old, rightOpen: typeof value === 'function' ? value(old.rightOpen) : value}));
+  const projectDialog = useDialogFocus(projectsOpen, () => setProjectsOpen(false));
+  const toastTimer = useRef<number | null>(null);
+  const profile = PROFILES.find(item => item.id === prefs.profile) ?? PROFILES[0];
+  useEffect(() => { enableUxMetrics(prefs.analytics); }, [prefs.analytics]);
+  useEffect(() => {
+    const unsubscribe = usePlanStore.subscribe((state, previous) => { if (state.tool !== previous.tool) recordUxTool(state.tool); });
+    window.addEventListener('pagehide', abandonUxFlows);
+    return () => { unsubscribe(); abandonUxFlows(); window.removeEventListener('pagehide', abandonUxFlows); if (toastTimer.current) clearTimeout(toastTimer.current); };
+  }, []);
   const [view, setView] = useState<"2d" | "3d">(initialView),
     [library, setLibrary] = useState<
       | "construction"
@@ -171,12 +184,13 @@ export default function AppRoot({
       | "doors"
       | "windows"
       | "electrical"
+      | "lighting"
       | "materials"
       | "scenarios"
       | "planned"
       | "floors"
       | "layers"
-    >("construction");
+    >(profile.library);
   const [dimensionsOpen, setDimensionsOpen] = useState(false);
   const [electricalMode, setElectricalMode] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
@@ -312,7 +326,20 @@ export default function AppRoot({
   );
   const notify = (message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(""), 2200);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 6000);
+  };
+  const saveProject = () => {
+    try {
+      usePlanStore.setState({lastSavedAt: new Date().toISOString()});
+      const saved: unknown = JSON.parse(localStorage.getItem('arqplan-projects') ?? 'null');
+      const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+      const state = record(saved) && record(saved.state) ? saved.state : null;
+      const current = usePlanStore.getState().projects.find(p => p.id === usePlanStore.getState().activeProjectId);
+      const stored = Array.isArray(state?.projects) ? state.projects.find((p: unknown) => record(p) && p.id === current?.id) : undefined;
+      if (!current || JSON.stringify(stored) !== JSON.stringify(current)) throw new Error('Não foi possível confirmar o salvamento. Exporte um backup JSON.');
+      notify('Projeto salvo e conferido neste navegador.');
+    } catch { notify('Falha no armazenamento local. Exporte um backup JSON para preservar o projeto.'); }
   };
   useEffect(() => {
     const cancelDrag = (event: KeyboardEvent) => {
@@ -328,7 +355,7 @@ export default function AppRoot({
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || document.querySelector(".planned-configurator")) return;
+      if (e.defaultPrevented || e.isComposing || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if(presentation){if(e.key==="Escape"){e.preventDefault();setPresentation(false);}return;}
       if (
         projectsOpen ||
@@ -388,7 +415,7 @@ export default function AppRoot({
           else state.undo();
         } else if (key === "s") {
           e.preventDefault();
-          if (!e.repeat) notify("Projeto salvo no navegador");
+          if (!e.repeat) saveProject();
         } else if (key === "d") {
           e.preventDefault();
           if (!e.repeat && state.tool !== "offset" && state.tool !== "cad" && state.tool !== "room-cut" && state.tool !== "area" && state.tool !== "area-cut") state.duplicateSelected();
@@ -424,6 +451,8 @@ export default function AppRoot({
     return () => window.removeEventListener("keydown", onKey);
   });
   const exportProject = () => {
+    startUxFlow('export');
+    try {
     const blob = new Blob([JSON.stringify(project, null, 2)], {
         type: "application/json",
       }),
@@ -432,20 +461,27 @@ export default function AppRoot({
     a.download = `${project.name.replace(/\s+/g, "-").toLowerCase()}.json`;
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-    notify("Backup JSON exportado");
+    finishUxFlow('export', 'completed');
+    notify("Backup JSON preparado para download.");
+    } catch { finishUxFlow('export', 'failed'); notify('Não foi possível preparar o backup JSON. Tente novamente.'); }
   };
   const importProject = async (file?: File) => {
     if (!file) return;
+    startUxFlow('import');
     try {
       const { project: imported } = await importExchangeService.importProject(file);
       store.importProject(imported);
       const id=usePlanStore.getState().activeProjectId;
       if(id&&onViewChange)navigate(paths.editor(id,view),{replace:true});
+      finishUxFlow('import', 'completed');
       notify("Projeto importado com sucesso");
     } catch (error) {
+      finishUxFlow('import', 'failed');
       notify(error instanceof Error ? error.message : "Arquivo de projeto inválido");
-    }
+    } finally { if (fileRef.current) fileRef.current.value = ''; }
   };
+  const beginner = prefs.profile === "beginner";
+  const openSimpleLibrary = (target: typeof library) => { if(store.interactionSnapshot)return; setVerticalPlacement(null); store.setTool("select"); setLibrary(target); setLeftOpen(true); };
   const canCad = view === "2d" && !presentation && !electricalMode && !store.interactionSnapshot && !verticalPlacement;
   const chooseTool = (id: typeof tools[number]["id"]) => {
     if (store.interactionSnapshot || ((id === "cad" || id === "offset" || id === "area") && !canCad)) return;
@@ -482,10 +518,11 @@ export default function AppRoot({
     notify(store.addElectricalPoint(id).message);
 
   return (
-    <div ref={shellRef} className={`app-shell workspace-pro ${prefs.dark?"workspace-dark":""} ${presentation?"workspace-presentation":""}`} style={{"--left-width":`${prefs.left}px`,"--right-width":`${prefs.right}px`} as CSSProperties}>
-      <header className="topbar">
-        <button className="brand" onClick={() => setProjectsOpen(true)}>
-          <Logo tone="light" />
+    <div ref={shellRef} onClickCapture={recordUxClick} className={`app-shell workspace-pro ${beginner?"workspace-beginner":""} ${prefs.dark?"workspace-dark":""} ${presentation?"workspace-presentation":""}`} style={{"--left-width":`${prefs.left}px`,"--right-width":`${prefs.right}px`} as CSSProperties}>
+      <a className="ux-skip" href="#editor-work-area">Ir para a área de edição</a>
+      <header className="topbar" aria-label="Gerenciamento do projeto">
+        <button className="brand" aria-label="Abrir projetos recentes" onClick={() => setProjectsOpen(true)}>
+          <Logo tone={prefs.dark ? "dark" : "light"} />
         </button>
         <div className="project-title">
           <input
@@ -493,13 +530,20 @@ export default function AppRoot({
             value={project.name}
             onChange={(e) => store.renameProject(e.target.value)}
           />
-          <button onClick={() => setProjectsOpen(true)}>
+          <button aria-label="Lista de projetos" onClick={() => setProjectsOpen(true)}>
             <ChevronDown size={15} />
           </button>
           <span className="save-state">
-            <i /> Salvo agora
+            <i /> Neste navegador
           </span>
         </div>
+        <label className="ux-profile">Perfil de trabalho<select value={prefs.profile} onChange={e => {
+          const next = PROFILES.find(item => item.id === e.target.value);
+          if (!next) return;
+          setPrefs(old => ({...old, profile: next.id, profileFavorites: {...old.profileFavorites, [old.profile]: [...old.favorites]}, favorites: old.profileFavorites[next.id] ?? [...next.favorites], leftOpen: true}));
+          setLibrary(next.library);
+          notify(next.hint);
+        }}>{PROFILES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         <div className="header-actions">
           <button
             title="Desfazer"
@@ -540,31 +584,20 @@ export default function AppRoot({
               3D
             </button>
           </div>
-          <button
-            className="secondary"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={16} />
-            Importar
-          </button>
-          <button className="secondary" onClick={exportProject}>
-            <Download size={16} />
-            Backup JSON
-          </button>
-          <button className="secondary" onClick={() => setHumanizedOpen(true)}>
-            <Layers3 size={16} />
-            Planta humanizada
-          </button>
-          <button
-            className="secondary"
-            onClick={() => {if(project.vertical&&(verticalModel.levels.length>1||verticalModel.slabs.length||verticalModel.stairs.length)&&!window.confirm("O template atual inclui somente o pavimento ativo, sem lajes e escadas. Use o Backup JSON para salvar o edifício inteiro. Continuar?"))return;setSaveTemplateOpen(true);}}
-          >
-            <Sparkles size={16} />
-            Salvar como template
-          </button>
+          <WorkspaceMenu label="Projeto" icon={Home} items={[
+            {label:"Projetos recentes",action:()=>setProjectsOpen(true)},
+            {label:"Importar backup JSON",action:()=>fileRef.current?.click()},
+            {label:"Salvar como template",action:()=>{if(project.vertical&&(verticalModel.levels.length>1||verticalModel.slabs.length||verticalModel.stairs.length)&&!window.confirm("O template inclui somente o pavimento ativo. Para o edifício inteiro use Backup JSON. Continuar?"))return;setSaveTemplateOpen(true);}},
+            {label:"Painel de projetos",action:()=>navigate(paths.projects)},
+          ]}/>
+          <WorkspaceMenu label="Exportar" icon={Download} items={[
+            {label:"Backup JSON",action:exportProject},
+            {label:"Planta humanizada",action:()=>setHumanizedOpen(true)},
+            {label:"Pranchas e relatórios",action:openDocumentation,disabled:!!store.interactionSnapshot},
+          ]}/>
           <button
             className="primary"
-            onClick={() => notify("Projeto salvo no navegador")}
+            onClick={saveProject}
           >
             <Save size={16} />
             Salvar
@@ -578,7 +611,7 @@ export default function AppRoot({
         accept="application/json"
         onChange={(e) => importProject(e.target.files?.[0])}
       />
-      <div className="toolstrip pro-toolbar">
+      <div className="toolstrip pro-toolbar" role="toolbar" aria-label="Ferramentas de edição">
         <button type="button" className="collapse" aria-label="Alternar biblioteca" aria-pressed={leftOpen} onClick={()=>setLeftOpen(v=>!v)}><PanelLeft size={17}/></button>
         <button type="button" className={store.tool==="select"?"active":""} aria-pressed={store.tool==="select"} onClick={()=>chooseTool("select")} title="Selecionar (V)"><MousePointer2 size={17}/> Selecionar <kbd>V</kbd></button>
         <WorkspaceMenu label="Desenhar" icon={Ruler} active={["area","wall","room","measure"].includes(store.tool)} items={tools.filter(t=>["area","wall","room","measure"].includes(t.id)).map(t=>({label:t.label,shortcut:t.key,action:()=>chooseTool(t.id),disabled:!!store.interactionSnapshot||(t.id==="area"&&!canCad),active:store.tool===t.id}))}/>
@@ -590,9 +623,13 @@ export default function AppRoot({
         <WorkspaceMenu label="Vista" icon={Eye} items={[{label:"Mover tela",shortcut:"H",action:()=>chooseTool("pan"),active:store.tool==="pan"},{label:"Configurar medidas",action:()=>setDimensionsOpen(v=>!v),active:dimensionsOpen},{label:"Referência inferior",action:()=>setShowBelow(v=>!v),disabled:view!=="2d"||verticalModel.levels.length<2,active:showBelow},{label:"Edifício 3D",action:()=>{store.setSelected(null);setWholeBuilding(v=>!v);},disabled:view!=="3d",active:wholeBuilding}]}/>
         <WorkspaceMenu label="Favoritos" icon={Star} items={[...tools.filter(t=>prefs.favorites.includes(t.id)).map(t=>({label:t.label,shortcut:t.key,action:()=>chooseTool(t.id),disabled:!!store.interactionSnapshot||(["offset","cad","area"].includes(t.id)&&!canCad)})),...tools.map(t=>({label:(prefs.favorites.includes(t.id)?"Remover: ":"Fixar: ")+t.label,action:()=>setPrefs(old=>({...old,favorites:old.favorites.includes(t.id)?old.favorites.filter(id=>id!==t.id):[...old.favorites,t.id]}))}))]}/>
         <span className="tool-spacer"/>
-        <WorkspaceMenu label="Interface" icon={Settings2} items={[{label:prefs.dark?"Tema claro":"Tema escuro",action:()=>setPrefs(old=>({...old,dark:!old.dark}))},{label:fullscreen?"Sair da tela cheia":"Tela cheia",action:()=>{void toggleFullscreen();}},{label:"Modo apresentação",action:()=>{if(store.interactionSnapshot)return;setVerticalPlacement(null);setDimensionsOpen(false);setContextMenu(null);store.setTool("select");store.setSelected(null);setPresentation(true);},disabled:!!store.interactionSnapshot},{label:"Restaurar largura dos painéis",action:()=>setPrefs(old=>({...old,left:248,right:294}))}]}/>
+        <WorkspaceMenu label="Interface" icon={Settings2} items={[{label:prefs.dark?"Tema claro":"Tema escuro",action:()=>setPrefs(old=>({...old,dark:!old.dark}))},{label:fullscreen?"Sair da tela cheia":"Tela cheia",action:()=>{void toggleFullscreen();}},{label:"Modo apresentação",action:()=>{if(store.interactionSnapshot)return;setVerticalPlacement(null);setDimensionsOpen(false);setContextMenu(null);store.setTool("select");store.setSelected(null);setPresentation(true);},disabled:!!store.interactionSnapshot},{label:"Restaurar painéis",action:()=>setPrefs(old=>({...old,left:248,right:294,leftOpen:true,rightOpen:true}))},
+          {label:prefs.analytics?"Desativar métricas locais":"Ativar métricas locais (sem envio)",action:()=>setPrefs(old=>({...old,analytics:!old.analytics})),active:prefs.analytics},
+          {label:"Exportar métricas desta sessão",action:downloadUxMetrics,disabled:!prefs.analytics},
+          {label:"Apagar métricas desta sessão",action:()=>{resetUxMetrics();notify("Métricas locais apagadas.");},disabled:!prefs.analytics}]}/>
         <button type="button" className="collapse" aria-label="Alternar propriedades" aria-pressed={rightOpen} onClick={()=>setRightOpen(v=>!v)}><PanelRight size={17}/></button>
       </div>
+      {beginner && !presentation && <BeginnerGuide library={library} tool={store.tool} selected={store.selected?.type} view={view} disabled={!!store.interactionSnapshot} onLibrary={target=>{openSimpleLibrary(target);if(target==="materials")setRightOpen(true);}} onDraw={()=>{setView("2d");onViewChange?.("2d");openSimpleLibrary("construction");chooseTool("wall");}} onSelect={()=>{chooseTool("select");setRightOpen(true);}} onPreview={()=>{if(store.interactionSnapshot)return;chooseTool("select");setView("3d");onViewChange?.("3d");}} />}
       {dimensionsOpen && (
         <DimensionSettingsPanel onClose={() => setDimensionsOpen(false)} />
       )}
@@ -604,7 +641,7 @@ export default function AppRoot({
         >
           <div className="aside-heading">
             <span>Navegador do projeto</span>
-            <Search size={16} />
+            <span title={profile.hint} className="ux-profile-badge">{profile.label}</span>
           </div>
           <section className="pro-floor-browser" aria-label="Pavimentos">
             <header><b><Layers3 size={15}/> Pavimentos</b><button type="button" onClick={openVertical} disabled={!!store.interactionSnapshot} title="Gerenciar ou adicionar pavimento" aria-label="Gerenciar pavimentos"><Plus size={16}/></button></header>
@@ -612,6 +649,7 @@ export default function AppRoot({
             {view==="2d"&&verticalModel.levels.length>1&&<label><input type="checkbox" checked={showBelow} onChange={e=>setShowBelow(e.target.checked)}/> Mostrar inferior</label>}
             {view==="3d"&&<label><input type="checkbox" checked={wholeBuilding} onChange={e=>{store.setSelected(null);setWholeBuilding(e.target.checked);}}/> Edifício completo</label>}
           </section>
+          <section className="ux-priority" aria-label="Ferramentas prioritárias"><b>Acesso rápido</b><div>{tools.filter(t=>prefs.favorites.includes(t.id)).map(t=><button type="button" key={t.id} title={`${t.label} (${t.key})`} aria-pressed={store.tool===t.id} disabled={!!store.interactionSnapshot||view!=="2d"||(["offset","cad","area"].includes(t.id)&&!canCad)} onClick={()=>chooseTool(t.id)}><t.icon size={15}/>{t.label}</button>)}</div>{prefs.profile==='beginner'&&<p>{profile.hint} Todas as ferramentas continuam disponíveis nos menus.</p>}</section>
           <div className="pro-library-title">BIBLIOTECA</div>
           <nav className="library-nav">
             <button
@@ -694,7 +732,7 @@ export default function AppRoot({
               <Palette />
               Materiais<span>{store.customMaterials.length}</span>
             </button>
-            <button>
+            <button className={library === "lighting" ? "active" : ""} onClick={() => setLibrary("lighting")}>
               <Zap />
               Iluminação
             </button>
@@ -720,8 +758,8 @@ export default function AppRoot({
             <FloorCatalog />
           ) : library === "materials" ? (
             <MaterialLibrary />
-          ) : library === "electrical" ? (
-            <ElectricalCatalog onAdd={installElectrical} />
+          ) : library === "electrical" || library === "lighting" ? (
+            <ElectricalCatalog key={library} initialCategory={library === "lighting" ? "Iluminação" : "Todos"} onAdd={installElectrical} />
           ) : library === "doors" ? (
             <OpeningsCatalog kind="door" onAdd={installOpening} />
           ) : library === "windows" ? (
@@ -775,7 +813,7 @@ export default function AppRoot({
             </>
           )}
         </aside>
-        <section className="editor" inert={presentation} onContextMenu={e=>{if(view!=="2d"||presentation||verticalPlacement||store.interactionSnapshot||!["select","pan","offset","cad"].includes(store.tool)||!(e.target instanceof HTMLCanvasElement))return;e.preventDefault();setContextMenu({x:Math.max(8,Math.min(e.clientX,window.innerWidth-218)),y:Math.max(8,Math.min(e.clientY,window.innerHeight-250))});}}>
+        <section id="editor-work-area" tabIndex={-1} aria-label="Área de edição" className="editor" inert={presentation} onKeyDown={e=>{if((e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))&&view==='2d'&&!presentation&&!verticalPlacement&&!store.interactionSnapshot){e.preventDefault();const rect=e.currentTarget.getBoundingClientRect();setContextMenu({x:Math.min(rect.x+30,window.innerWidth-218),y:Math.min(rect.y+30,window.innerHeight-250)});}}} onContextMenu={e=>{if(view!=="2d"||presentation||verticalPlacement||store.interactionSnapshot||!["select","pan","offset","cad"].includes(store.tool)||!(e.target instanceof HTMLCanvasElement))return;e.preventDefault();setContextMenu({x:Math.max(8,Math.min(e.clientX,window.innerWidth-218)),y:Math.max(8,Math.min(e.clientY,window.innerHeight-250))});}}>
           {leftOpen&&!presentation&&<div className="pro-resize pro-resize-left" role="separator" tabIndex={0} aria-label="Largura da biblioteca" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={420} aria-valuenow={prefs.left} onPointerDown={e=>resizePanel("left",e)} onKeyDown={e=>resizePanel("left",e)}/>}
           {rightOpen&&!presentation&&<div className="pro-resize pro-resize-right" role="separator" tabIndex={0} aria-label="Largura das propriedades" aria-orientation="vertical" aria-valuemin={240} aria-valuemax={480} aria-valuenow={prefs.right} onPointerDown={e=>resizePanel("right",e)} onKeyDown={e=>resizePanel("right",e)}/>}
           <div className="pro-view-label">{activeLevel?.name??"Térreo"} · {view.toUpperCase()} {wholeBuilding&&view==="3d"?"· Edifício":""}</div>
@@ -805,7 +843,7 @@ export default function AppRoot({
                     : furniture
                       ? "Móvel selecionado"
                       : room
-                        ? room.locked ? "Cômodo bloqueado" : "Cômodo selecionado"
+                        ? room.source === "walls" ? "Cômodo automático" : room.locked ? "Cômodo bloqueado" : "Cômodo selecionado"
                         : wall
                           ? "Parede selecionada"
                           : "Nenhuma seleção"}
@@ -830,6 +868,7 @@ export default function AppRoot({
           )}
           {room && (
             <div className="property-form">
+              {beginner && <div className="simple-actions"><button onClick={()=>openSimpleLibrary("floors")}><PaintBucket size={16}/> Escolher piso</button><button onClick={()=>openSimpleLibrary("furniture")}><Box size={16}/> Adicionar móveis</button><button onClick={()=>openSimpleLibrary("scenarios")}><Sparkles size={16}/> Ambientes prontos</button></div>}
               <h3 className="pro-property-heading">Identificação e dimensões</h3>
               <Field
                 label="Nome"
@@ -889,7 +928,7 @@ export default function AppRoot({
                 <input
                   type="checkbox"
                   checked={!!room.locked}
-                  disabled={!!store.interactionSnapshot}
+                  disabled={!!store.interactionSnapshot || room.source === "walls"}
                   onChange={(event) => {
                     const locked = event.target.checked;
                     store.updateRoom(room.id, { locked });
@@ -897,7 +936,7 @@ export default function AppRoot({
                   }}
                   style={{ accentColor: "#168969" }}
                 />
-                <span>Bloquear cômodo</span>
+                <span>{room.source === "walls" ? "Geometria vinculada às paredes" : "Bloquear cômodo"}</span>
               </label>
               {room.locked && (
                 <div className="property-badge">Geometria bloqueada · pisos e móveis continuam editáveis</div>
@@ -1174,6 +1213,7 @@ export default function AppRoot({
                 </div>
               </div>
               <details className="pro-property-details" open><summary>Materiais e acabamento</summary>
+              {beginner && <PaintSwatches color={wallFaceMaterial?.color ?? wall.color} face={!!store.selectedWallFace} disabled={!!store.interactionSnapshot} onPaint={color=>store.selectedWallFace ? store.updateWallFace(wall.id,store.selectedWallFace,{color}) : store.updateWall(wall.id,{color})} />} 
               <label className="color-field">
                 <span>
                   {store.selectedWallFace
@@ -2247,7 +2287,7 @@ export default function AppRoot({
         <button type="button" onClick={()=>void toggleFullscreen()} title="Tela cheia" aria-label="Tela cheia" aria-pressed={fullscreen}><Maximize size={16}/></button>
       </footer>
       {presentation&&<button className="pro-exit-presentation" type="button" onClick={()=>setPresentation(false)}>Sair da apresentação (Esc)</button>}
-      {contextMenu&&<div className="pro-context" role="group" aria-label="Ações do editor" style={{left:contextMenu.x,top:contextMenu.y}} onPointerDown={e=>e.stopPropagation()}>{[{label:"Selecionar",action:()=>chooseTool("select")},{label:"Parede",action:()=>chooseTool("wall")},{label:"Offset",action:()=>chooseTool("offset"),disabled:!canCad},{label:"Duplicar seleção",action:store.duplicateSelected,disabled:!store.selected||store.tool!=="select"},{label:"Desfazer",action:store.undo,disabled:!store.history.length},{label:"Refazer",action:store.redo,disabled:!store.future.length}].map(item=><button key={item.label} type="button" disabled={item.disabled} onClick={()=>{item.action();setContextMenu(null);}}>{item.label}</button>)}</div>}
+      {contextMenu&&<WorkspaceContextMenu position={contextMenu} onClose={()=>setContextMenu(null)} items={[{label:"Selecionar",action:()=>chooseTool("select")},{label:"Parede",action:()=>chooseTool("wall")},{label:"Offset",action:()=>chooseTool("offset"),disabled:!canCad},{label:"Duplicar seleção",action:store.duplicateSelected,disabled:!store.selected||store.tool!=="select"},{label:"Desfazer",action:store.undo,disabled:!store.history.length},{label:"Refazer",action:store.redo,disabled:!store.future.length}]}/>}
 
       {editingPlannedFurniture && (
         <Suspense
@@ -2271,13 +2311,13 @@ export default function AppRoot({
             e.target === e.currentTarget && setProjectsOpen(false)
           }
         >
-          <div className="modal">
+          <div className="modal" ref={projectDialog} role="dialog" aria-modal="true" aria-labelledby="projects-dialog-title" tabIndex={-1}>
             <div className="modal-head">
               <div>
                 <small>SEUS PROJETOS</small>
-                <h2>Projetos recentes</h2>
+                <h2 id="projects-dialog-title">Projetos recentes</h2>
               </div>
-              <button onClick={() => setProjectsOpen(false)}>
+              <button aria-label="Fechar projetos" onClick={() => setProjectsOpen(false)}>
                 <X />
               </button>
             </div>
@@ -2285,6 +2325,7 @@ export default function AppRoot({
               className="new-project"
               onClick={() => {
                 store.newProject();
+                navigate(paths.editor(usePlanStore.getState().activeProjectId, view));
                 setProjectsOpen(false);
               }}
             >
@@ -2304,6 +2345,7 @@ export default function AppRoot({
                     className="project-open"
                     onClick={() => {
                       store.openProject(p.id);
+                      navigate(paths.editor(p.id, view));
                       setProjectsOpen(false);
                     }}
                   >
@@ -2326,7 +2368,7 @@ export default function AppRoot({
                   <button
                     title="Excluir"
                     disabled={store.projects.length === 1}
-                    onClick={() => store.deleteProject(p.id)}
+                    onClick={() => { if(window.confirm(`Excluir ${p.name}? Esta ação não pode ser desfeita. Exporte um backup antes de continuar.`)) { const nextId = store.activeProjectId === p.id ? store.projects.find(item => item.id !== p.id)?.id : store.activeProjectId; if(!nextId)return; store.deleteProject(p.id); navigate(paths.editor(nextId, view), {replace:true}); setProjectsOpen(false); } }}
                   >
                     <Trash2 />
                   </button>
@@ -2365,7 +2407,7 @@ export default function AppRoot({
         </Suspense>
       )}
       {toast && (
-        <div className="toast">
+        <div className="toast" role="status" aria-live="polite">
           <i>✓</i>
           {toast}
         </div>

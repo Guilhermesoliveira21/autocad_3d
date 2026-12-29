@@ -1,3 +1,4 @@
+import { useDialogFocus } from '@/shared/hooks/useDialogFocus'
 import { newPart, partIssues, overlappingParts } from '../utils/freeParts'
 import { layoutModules, layoutIssues } from '../utils/layoutEngine'
 import { cabinetParts } from '../utils/cabinetParts'
@@ -5,7 +6,7 @@ import { partsCsv } from '../utils/partExport'
 import { FreePartDrawing } from './FreePartDrawing'
 import type { PlannedPart } from '../../../types'
 import { cabinetInterior, defaultShelves, shelfIssues } from '../utils/interiorLayout'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Canvas } from '@react-three/fiber'
 import { Bounds, ContactShadows, OrbitControls, Environment, Lightformer } from '@react-three/drei'
@@ -39,7 +40,7 @@ export function PlannedFurnitureConfigurator({initial,existingId,onClose}:{initi
   const [selectedPart,setSelectedPart]=useState<string|null>(null)
   const [view,setView]=useState<'3d'|'front'>('3d')
   const [saved,setSaved]=useState(false)
-  const dialog=useRef<HTMLElement>(null)
+  const dialog=useDialogFocus<HTMLElement>(true,onClose)
   const modules=layoutModules(draft)
   const overlaps=overlappingParts(draft.freeParts??[])
   const movePart=(id:string,value:Partial<PlannedPart>)=>{setSaved(false);setDraft(current=>({...current,freeParts:current.freeParts?.map(p=>p.id===id?{...p,...value}:p)}))}
@@ -53,10 +54,9 @@ export function PlannedFurnitureConfigurator({initial,existingId,onClose}:{initi
   const add=()=>{if(issues.length||draft.freeParts?.length===0)return;if(existingId)updateExisting(existingId,draft);else startPlacement(draft);onClose()}
   useEffect(()=>{
     const root=document.getElementById('root')
-    const previous=root?.inert, previousFocus=document.activeElement
+    const previous=root?.inert
     if(root)root.inert=true
-    dialog.current?.focus()
-    return ()=>{if(root)root.inert=previous??false;if(previousFocus instanceof HTMLElement&&previousFocus.isConnected)previousFocus.focus()}
+    return ()=>{if(root)root.inert=previous??false}
   },[])
   return createPortal(<div className="planned-backdrop" onKeyDown={event=>{event.stopPropagation();if(event.key==="Escape")onClose()}} onMouseDown={event=>event.target===event.currentTarget&&onClose()}>
     <section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Configurador de móveis" className="planned-configurator" onMouseDown={event=>event.stopPropagation()}>

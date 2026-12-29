@@ -1,0 +1,11 @@
+.beginner-guide{flex:none;padding:8px 12px;background:var(--pro-panel,#fff);border-bottom:1px solid var(--pro-border,#ddd);color:var(--pro-text,inherit)}
+.beginner-guide nav{display:flex;gap:6px;overflow-x:auto;padding:2px}
+.beginner-guide button,.simple-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid var(--pro-border,#d4d9df);border-radius:7px;background:transparent;color:inherit;white-space:nowrap;cursor:pointer;font:inherit;font-size:12px}
+.beginner-guide button[aria-pressed=true]{background:#dceee5;color:#18563c;border-color:#78a990;font-weight:600}
+.beginner-guide button:disabled,.simple-paint button:disabled{opacity:.5;cursor:not-allowed}
+.beginner-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:12px;flex-wrap:wrap}
+.beginner-hint button{padding:5px 8px}
+.simple-actions{display:grid;gap:6px;margin-bottom:12px}.simple-actions button{justify-content:flex-start;white-space:normal}
+.simple-paint{display:grid;gap:6px;margin:8px 0 12px}.simple-paint small{font-size:11px}.simple-paint div{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.simple-paint button{height:32px;border:1px solid #aaa;border-radius:5px;cursor:pointer}.simple-paint button[aria-pressed=true]{outline:2px solid #168969;outline-offset:2px}
+.workspace-beginner .pro-command{display:none}.workspace-beginner .pro-toolbar> .documentation-trigger{display:none}
+.workspace-beginner .pro-toolbar > .pro-menu:has(>button[title="Modificar"]),.workspace-beginner .pro-toolbar > .pro-menu:has(>button[title="Transformar"]){display:none}

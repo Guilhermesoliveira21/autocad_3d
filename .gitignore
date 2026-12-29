@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Reproducible UX test output (screenshots and JSON summaries kept separately)
+artifacts/ux/test-results/
+artifacts/ux/playwright-report/

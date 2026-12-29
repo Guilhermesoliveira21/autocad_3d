@@ -1,3 +1,4 @@
+import { syncAutoRooms } from "./features/rooms/autoRooms";
 import { layoutModules } from './features/custom-furniture/utils/layoutEngine'
 import { shapeContains, shapeLabel } from "./features/geometry/roomShape";
 import { validArea, areaFromDrag } from "./features/areas/model";
@@ -446,7 +447,7 @@ export const usePlanStore = create<Store>()(
           if (!current) return s;
           const next = fn(current);
           if (next === current) return s;
-          const updated = { ...next, updatedAt: now() };
+          const updated = { ...(next.walls !== current.walls ? syncAutoRooms(next, uid) : next), updatedAt: now() };
           return {
             projects: s.projects.map((p) =>
               p.id === updated.id ? updated : p,
@@ -992,7 +993,7 @@ export const usePlanStore = create<Store>()(
               ...(changed
                 ? {
                     projects: s.projects.map((p) =>
-                      p.id === current.id ? { ...p, updatedAt: timestamp } : p,
+                      p.id === current.id ? { ...syncAutoRooms(p, uid), updatedAt: timestamp } : p,
                     ),
                     history: [...s.history.slice(-49), before],
                     future: [],
@@ -1453,7 +1454,8 @@ export const usePlanStore = create<Store>()(
           const room = project?.rooms.find((r) => r.id === roomId);
           if (!project || !room || isEntityLocked(project, room, "floors")) return;
           const geometryKeys = ["x", "y", "width", "length", "cutouts", "id", "layerId"];
-          if (room.locked && Object.keys(patch).some((key) => geometryKeys.includes(key))) {
+          if (room.source === "walls" && patch.locked === false) return;
+          if ((room.locked || room.source === "walls") && Object.keys(patch).some((key) => geometryKeys.includes(key))) {
             set({ movementWarning: "Desbloqueie o cômodo para alterar sua geometria." });
             return;
           }
@@ -2166,7 +2168,7 @@ export const usePlanStore = create<Store>()(
           set((s) => {
             const p = emptyProject(`Projeto ${s.projects.length + 1}`);
             return {
-              projects: [...s.projects, p],
+              projects: [...s.projects, syncAutoRooms(p, uid)],
               activeProjectId: p.id,
               selected: null,
               offsetState: emptyOffset(),
@@ -2243,7 +2245,7 @@ export const usePlanStore = create<Store>()(
               updatedAt: now(),
             };
             return {
-              projects: [...s.projects, p],
+              projects: [...s.projects, syncAutoRooms(p, uid)],
               activeProjectId: p.id,
               history: [], future: [],
               selected: null,
@@ -2332,7 +2334,7 @@ export const usePlanStore = create<Store>()(
         return {
           ...current,
           ...saved,
-          projects: projects.length > 0 ? projects : current.projects,
+          projects: projects.length > 0 ? projects.map(p => syncAutoRooms(p, uid)) : current.projects,
           activeProjectId: projects.length > 0
             ? activeProjectId
             : current.activeProjectId,

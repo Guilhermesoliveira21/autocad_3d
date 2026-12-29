@@ -158,7 +158,7 @@ export function MovableRoomElement({
     (state) => state.selected?.type === "room" && state.selected.id === room.id,
   );
   const project = usePlanStore(activeProject);
-  const locked = !!room.locked || isEntityLocked(project, room, "floors");
+  const locked = room.source === "walls" || !!room.locked || isEntityLocked(project, room, "floors");
   const tool = usePlanStore((state) => state.tool);
   const snap = usePlanStore((state) => state.snap);
   const setSelected = usePlanStore((state) => state.setSelected);

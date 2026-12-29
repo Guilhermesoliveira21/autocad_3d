@@ -1,14 +1,52 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-type Item={label:string;shortcut?:string;action:()=>void;disabled?:boolean;active?:boolean};
-export function WorkspaceMenu({label,icon:Icon,items,active=false}:{label:string;icon:LucideIcon;items:Item[];active?:boolean}){
-  const [open,setOpen]=useState(false);const root=useRef<HTMLDivElement>(null);const trigger=useRef<HTMLButtonElement>(null);
-  useEffect(()=>{if(!open)return;const close=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setOpen(false);};const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();setOpen(false);trigger.current?.focus();}};window.addEventListener("pointerdown",close);window.addEventListener("keydown",key,true);return()=>{window.removeEventListener("pointerdown",close);window.removeEventListener("keydown",key,true);};},[open]);
-  return <div className="pro-menu" ref={root}><button ref={trigger} type="button" className={active||open?"active":""} aria-expanded={open} onClick={()=>setOpen(v=>!v)} title={label}><Icon size={16}/><span>{label}</span><ChevronDown size={12}/></button>{open&&<div className="pro-dropdown" role="group" aria-label={label}>{items.map((item,i)=><button key={`${item.label}-${i}`} type="button" disabled={item.disabled} className={item.active?"active":""} onClick={()=>{setOpen(false);trigger.current?.focus();item.action();}}><span>{item.label}</span>{item.shortcut&&<kbd>{item.shortcut}</kbd>}</button>)}</div>}</div>;
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, type LucideIcon } from 'lucide-react'
+type Item = { label: string; shortcut?: string; action: () => void; disabled?: boolean; active?: boolean }
+export function WorkspaceMenu({ label, icon: Icon, items, active = false }: { label: string; icon: LucideIcon; items: Item[]; active?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null)
+  const id = useId(), initial = useRef<'first' | 'last'>('first')
+  const close = (restore = true) => { setOpen(false); if (restore) trigger.current?.focus() }
+  useEffect(() => {
+    if (!open) return
+    const buttons = menu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    if (buttons?.length) buttons[initial.current === 'last' ? buttons.length - 1 : 0].focus()
+    const outside = (e: PointerEvent) => { if (e.target instanceof Node && !root.current?.contains(e.target)) setOpen(false) }
+    window.addEventListener('pointerdown', outside)
+    return () => window.removeEventListener('pointerdown', outside)
+  }, [open])
+  return <div className="pro-menu" ref={root} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+    <button ref={trigger} type="button" className={active || open ? 'active' : ''} aria-haspopup="menu" aria-controls={open ? id : undefined} aria-expanded={open}
+      onClick={() => { initial.current = 'first'; setOpen(v => !v) }}
+      onKeyDown={e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); initial.current = e.key === 'ArrowUp' ? 'last' : 'first'; setOpen(true) } }} title={label}>
+      <Icon size={16}/><span>{label}</span><ChevronDown size={12}/>
+    </button>
+    {open && <div id={id} ref={menu} className="pro-dropdown" role="menu" aria-label={label} onKeyDown={e => {
+      e.stopPropagation()
+      if (e.key === 'Escape') { e.preventDefault(); close(); return }
+      if (e.key === 'Tab') {
+        e.preventDefault()
+        const focusable = Array.from(document.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')).filter(el => el.getClientRects().length > 0 && !el.closest('[inert]'))
+        const position = trigger.current ? focusable.indexOf(trigger.current) : -1
+        const next = e.shiftKey ? trigger.current : focusable.slice(position + 1).find(el => !root.current?.contains(el))
+        close(false); next?.focus(); return
+      }
+      const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+      const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : e.key === 'ArrowDown' ? (current + 1) % buttons.length : e.key === 'ArrowUp' ? (current - 1 + buttons.length) % buttons.length : -1
+      if (next >= 0) { e.preventDefault(); buttons[next]?.focus() }
+    }}>{items.map((item, i) => <button key={i} type="button" role={item.active === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.active} tabIndex={-1} disabled={item.disabled} className={item.active ? 'active' : ''} onClick={() => { close(); item.action() }}><span>{item.label}</span>{item.shortcut && <kbd>{item.shortcut}</kbd>}</button>)}</div>}
+  </div>
 }
-type Preferences={left:number;right:number;dark:boolean;favorites:string[]};
-const KEY="arqplan:workspace:v1";
-const defaults:Preferences={left:248,right:294,dark:false,favorites:["wall","offset"]};
-export function readWorkspacePreferences(raw:string|null):Preferences {try{const p=JSON.parse(raw??"null");if(!p||typeof p!=="object")return {...defaults};const limit=(v:unknown,min:number,max:number,fallback:number)=>typeof v==="number"&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;return {left:limit(p.left,200,420,248),right:limit(p.right,240,480,294),dark:p.dark===true,favorites:Array.isArray(p.favorites)?[...new Set<string>(p.favorites.filter((x:unknown):x is string=>typeof x==="string"&&["select","wall","room","measure","offset","cad","pan"].includes(x)))]:defaults.favorites};}catch{return {...defaults};}}
-export function useWorkspacePreferences(){const [prefs,setPrefs]=useState<Preferences>(()=>{try{return readWorkspacePreferences(localStorage.getItem(KEY));}catch{return {...defaults};}});useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(prefs));}catch{/* storage unavailable */}},[prefs]);return [prefs,setPrefs] as const;}
+
+
+export function WorkspaceContextMenu({position,items,onClose}:{position:{x:number;y:number};items:Item[];onClose:()=>void}) {
+  const ref=useRef<HTMLDivElement>(null),opener=useRef<HTMLElement|null>(null)
+  useEffect(()=>{const root=ref.current;if(document.activeElement instanceof HTMLElement&&!root?.contains(document.activeElement))opener.current=document.activeElement;const previous=opener.current;root?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();return()=>{queueMicrotask(()=>{if(!root?.isConnected&&previous?.isConnected)previous.focus();});};},[])
+  return <div ref={ref} className="pro-context" role="menu" aria-label="Ações do editor" style={{left:position.x,top:position.y}} onPointerDown={e=>e.stopPropagation()} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))onClose();}} onKeyDown={e=>{
+    e.stopPropagation();
+    if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();onClose();return;}
+    const buttons=Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[]),index=buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:e.key==='ArrowDown'?(index+1)%buttons.length:e.key==='ArrowUp'?(index-1+buttons.length)%buttons.length:-1;
+    if(next>=0){e.preventDefault();buttons[next]?.focus();}
+  }}>{items.map(item=><button key={item.label} role="menuitem" tabIndex={-1} type="button" disabled={item.disabled} onClick={()=>{onClose();item.action();}}>{item.label}</button>)}</div>
+}

@@ -1,0 +1,297 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--project=1366",
+      "--grep",
+      "acessibilidade|móvel"
+    ],
+    "configFile": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\playwright.config.ts",
+    "rootDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/artifacts/ux/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "1366",
+        "name": "1366",
+        "testDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.pw.ts"
+        ],
+        "timeout": 120000
+      },
+      {
+        "outputDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/artifacts/ux/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "1920",
+        "name": "1920",
+        "testDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.pw.ts"
+        ],
+        "timeout": 120000
+      },
+      {
+        "outputDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/artifacts/ux/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "2560",
+        "name": "2560",
+        "testDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.pw.ts"
+        ],
+        "timeout": 120000
+      },
+      {
+        "outputDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/artifacts/ux/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "3840",
+        "name": "3840",
+        "testDir": "C:/Users/PC/OneDrive/Área de Trabalho/planta/planta-design/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.pw.ts"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\artifacts\\ux\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "1366",
+        "testDir": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e",
+        "snapshotDir": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.pw.ts",
+        "timeout": 120000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "channel": "chrome",
+          "locale": "pt-BR",
+          "timezoneId": "America/Sao_Paulo",
+          "screenshot": "only-on-failure",
+          "trace": "retain-on-failure",
+          "actionTimeout": 15000,
+          "viewport": {
+            "width": 1366,
+            "height": 768
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": "1366"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "artifacts/ux/playwright-results.json"
+        }
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "artifacts/ux/playwright-report",
+          "open": "never"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 1,
+    "webServer": {
+      "command": "npm run dev -- --host localhost --port 5173 --strictPort",
+      "url": "http://localhost:5173",
+      "reuseExistingServer": true,
+      "timeout": 60000
+    }
+  },
+  "suites": [
+    {
+      "title": "workspace.pw.ts",
+      "file": "workspace.pw.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "inspeção automática de acessibilidade: contraste, nomes e semântica",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "1366",
+              "projectName": "1366",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8069,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T13:15:44.160Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "accessibility",
+                      "contentType": "application/json",
+                      "body": "WwogIHsKICAgICJzY3JlZW4iOiAiL2xvZ2luIiwKICAgICJ2aW9sYXRpb25zIjogW10KICB9LAogIHsKICAgICJzY3JlZW4iOiAiL2FwcC9wcm9qZXRvcy9ub3ZvIiwKICAgICJ2aW9sYXRpb25zIjogW10KICB9LAogIHsKICAgICJzY3JlZW4iOiAiL2FwcC90ZW1wbGF0ZXMiLAogICAgInZpb2xhdGlvbnMiOiBbXQogIH0sCiAgewogICAgInNjcmVlbiI6ICJlZGl0b3ItbGlnaHQiLAogICAgInZpb2xhdGlvbnMiOiBbXQogIH0sCiAgewogICAgInNjcmVlbiI6ICJlZGl0b3ItZGFyayIsCiAgICAidmlvbGF0aW9ucyI6IFtdCiAgfQpd"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b7f6e2308ea892dec18c-369da1e0046b976d98f8",
+          "file": "workspace.pw.ts",
+          "line": 227,
+          "column": 1
+        },
+        {
+          "title": "menu móvel do dashboard abre, navega e restaura o foco",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "1366",
+              "projectName": "1366",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 11881,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: 'Abrir menu', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: 'Abrir menu', exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'Abrir menu', exact: true })\u001b[22m\n\u001b[2m    23 × locator resolved to <button aria-expanded=\"false\" aria-label=\"Abrir menu\" aria-controls=\"dashboard-navigation\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: 'Abrir menu', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: 'Abrir menu', exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'Abrir menu', exact: true })\u001b[22m\n\u001b[2m    23 × locator resolved to <button aria-expanded=\"false\" aria-label=\"Abrir menu\" aria-controls=\"dashboard-navigation\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n    at C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e\\workspace.pw.ts:252:61",
+                    "location": {
+                      "file": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e\\workspace.pw.ts",
+                      "column": 61,
+                      "line": 252
+                    },
+                    "snippet": " \u001b[90m 250 |\u001b[39m   \u001b[36mconst\u001b[39m dialog\u001b[33m=\u001b[39mpage\u001b[33m.\u001b[39mgetByRole(\u001b[32m'dialog'\u001b[39m\u001b[33m,\u001b[39m{name\u001b[33m:\u001b[39m\u001b[32m'Menu principal'\u001b[39m})\n \u001b[90m 251 |\u001b[39m   \u001b[36mawait\u001b[39m expect(dialog)\u001b[33m.\u001b[39mtoBeVisible()\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 252 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mkeyboard\u001b[33m.\u001b[39mpress(\u001b[32m'Escape'\u001b[39m)\u001b[33m;\u001b[39m\u001b[36mawait\u001b[39m expect(trigger)\u001b[33m.\u001b[39mtoBeFocused()\n \u001b[90m     |\u001b[39m                                                             \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 253 |\u001b[39m   \u001b[36mawait\u001b[39m trigger\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\u001b[36mawait\u001b[39m dialog\u001b[33m.\u001b[39mgetByRole(\u001b[32m'link'\u001b[39m\u001b[33m,\u001b[39m{name\u001b[33m:\u001b[39m\u001b[32m'Meus projetos'\u001b[39m\u001b[33m,\u001b[39mexact\u001b[33m:\u001b[39m\u001b[36mtrue\u001b[39m})\u001b[33m.\u001b[39mclick()\n \u001b[90m 254 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page)\u001b[33m.\u001b[39mtoHaveURL(\u001b[35m/app\\/projetos$/\u001b[39m)\n \u001b[90m 255 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'dialog'\u001b[39m))\u001b[33m.\u001b[39mtoHaveCount(\u001b[35m0\u001b[39m)"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e\\workspace.pw.ts",
+                        "column": 61,
+                        "line": 252
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeFocused\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('button', { name: 'Abrir menu', exact: true })\nExpected: focused\nReceived: inactive\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeFocused\" getByRole('button', { name: 'Abrir menu', exact: true }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'Abrir menu', exact: true })\u001b[22m\n\u001b[2m    23 × locator resolved to <button aria-expanded=\"false\" aria-label=\"Abrir menu\" aria-controls=\"dashboard-navigation\">…</button>\u001b[22m\n\u001b[2m       - unexpected value \"inactive\"\u001b[22m\n\n\n  250 |   const dialog=page.getByRole('dialog',{name:'Menu principal'})\n  251 |   await expect(dialog).toBeVisible()\n> 252 |   await page.keyboard.press('Escape');await expect(trigger).toBeFocused()\n      |                                                             ^\n  253 |   await trigger.click();await dialog.getByRole('link',{name:'Meus projetos',exact:true}).click()\n  254 |   await expect(page).toHaveURL(/app\\/projetos$/)\n  255 |   await expect(page.getByRole('dialog')).toHaveCount(0)\n    at C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e\\workspace.pw.ts:252:61"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T13:15:52.484Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\artifacts\\ux\\test-results\\workspace.pw.ts-menu-móvel-38e2f-re-navega-e-restaura-o-foco-1366\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\artifacts\\ux\\test-results\\workspace.pw.ts-menu-móvel-38e2f-re-navega-e-restaura-o-foco-1366\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\artifacts\\ux\\test-results\\workspace.pw.ts-menu-móvel-38e2f-re-navega-e-restaura-o-foco-1366\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\PC\\OneDrive\\Área de Trabalho\\planta\\planta-design\\e2e\\workspace.pw.ts",
+                    "column": 61,
+                    "line": 252
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "b7f6e2308ea892dec18c-36d7f8627d365e5e1ac2",
+          "file": "workspace.pw.ts",
+          "line": 245,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-29T13:15:41.275Z",
+    "duration": 23475.982,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

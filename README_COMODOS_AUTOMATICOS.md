@@ -1,0 +1,5 @@
+# Cômodos automáticos — primeira versão
+
+Desenhe paredes horizontais/verticais e feche o contorno. O ambiente é registrado na coleção de cômodos existente, com área interna descontando a espessura das paredes. Selecione o ambiente ou use o catálogo de pisos. A geometria é controlada pelas paredes; pisos e nomes continuam editáveis. Alterações estruturais recalculam os ambientes, com reaproveitamento de identidade e acabamento por sobreposição. Divisões herdam acabamento; fusões escolhem o ambiente com maior correspondência. A abertura de um contorno remove o cômodo automático; desfazer recupera o histórico.
+
+Limitações: contornos diagonais, divisórias virtuais, contornos aninhados complexos e recuperação de acabamento após reabrir e fechar novamente não foram implementados. A representação usa recortes retangulares existentes. O motor foi compilado isoladamente e testado com Node; o build completo e testes de interface não foram executados por ausência de dependências instaladas. Teste Vitest incluído.

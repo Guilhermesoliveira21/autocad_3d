@@ -10,7 +10,10 @@
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:core": "node --experimental-strip-types --test scripts/core-regression.mjs"
+    "test:core": "node --experimental-strip-types --test scripts/core-regression.mjs",
+    "test:ux": "playwright test",
+    "test:ux:update": "playwright test --update-snapshots",
+    "audit:ux": "node scripts/ux-audit.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
@@ -35,6 +38,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

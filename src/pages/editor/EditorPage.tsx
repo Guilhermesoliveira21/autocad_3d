@@ -19,12 +19,16 @@ export default function EditorPage({ preview = false }: { preview?: boolean }) {
     () => projects.find((item) => item.id === projectId),
     [projects, projectId],
   );
+  const activeId = usePlanStore(state => state.activeProjectId);
   const projectExists = Boolean(project);
   const view = location.pathname.endsWith("/3d") ? "3d" : "2d";
   useEffect(() => {
     if (projectId && projectExists) openProject(projectId);
   }, [openProject, projectExists, projectId]);
-  if (!projectId || !project) return <Navigate replace to={paths.projects} />;
+  if (!projectId || !project) {
+    const replacement = projects.find(item => item.id === activeId);
+    return <Navigate replace to={replacement ? paths.editor(replacement.id, view) : paths.projects} />;
+  }
   if (preview)
     return (
       <div className="preview-mode">
