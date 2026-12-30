@@ -19,3 +19,14 @@ Projeto legado sem coleções opcionais é recuperado sem mutação da entrada. 
 ## Limites comerciais
 
 CSV de peças não certifica fabricação; orçamento depende de valores cadastrados e estimativas explícitas. Não há cálculo estrutural certificado. Login é demonstrativo, e não cria uma conta de servidor. Cobrança, colaboração, IA e nuvem não estão implementadas.
+
+## TRIM, ORTHO e OFFSET
+- TRIM utiliza interseções e intervalo selecionado; recortes internos dividem paredes. Vínculos removidos ou camadas bloqueadas impedem a ação; vínculos preservados são remapeados. Sem cruzamento, a exclusão exige opção explícita.
+- ORTHO preserva a direção cardinal inclusive com OSNAP; Shift inverte temporariamente, Alt libera.
+- OFFSET mantém origem por padrão; distância fixa ou passagem por ponto, múltiplas cópias, escolha de camada, rejeição de duplicatas/sobreposição e origem vinculada quando solicitada exclusão.
+- Operações de parede sincronizam cômodos e registram histórico. Ver `README_CAD_PRO.md`.
+
+## Retificação durante movimento ORTHO
+- ORTHO ON + modo conectado: paredes cardinais originalmente conectadas mantêm seu eixo durante arraste do corpo, extremidades, teclado e edições de comprimento/coordenadas. Os segmentos alinhados e as divisórias em T acompanham as mudanças sem distorcer o esquadro.
+- Movimentos incompatíveis com dimensões mínimas, inversão involuntária, junções em T, aberturas ou camadas bloqueadas são recusados atomicamente. Ao mudar ON/OFF no meio de um gesto a prévia é recomputada a partir da geometria de origem.
+- OFF, ou desativação temporária por modificador em arraste, conserva o comportamento livre. Não realinha automaticamente paredes já diagonais e respeita a configuração de modo conectado.

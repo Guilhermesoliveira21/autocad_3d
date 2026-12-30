@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Point, Wall, WallSettings } from "../../types";
 import { usePlanStore } from "../../store";
@@ -10,6 +10,9 @@ import {
   calculateWallLength,
   nearestConnection,
   snapWallEndpoint,
+  orthoSnap,
+  orthoAngle,
+  isOrthoActive,
 } from "./wallGeometry";
 
 /* =========================================
@@ -46,6 +49,7 @@ type DrawingOverrides = {
 
 type UseWallDrawingProps = {
   walls: Wall[];
+  snapWalls?: Wall[];
 
   settings: WallSettings;
 
@@ -376,10 +380,9 @@ function resolveEndPoint(
     };
   }
 
-  if(settings.ortho) {
-    const dx=point.x-start.x,dy=point.y-start.y;
-    const target=Math.abs(dx)>=Math.abs(dy)?{x:point.x,y:start.y}:{x:start.x,y:point.y};
-    return {point:normalizePoint(target),type:"angle"};
+  if(isOrthoActive(settings.ortho,modifiers.shiftKey,modifiers.altKey)) {
+    const target=orthoSnap(start,point,walls,DRAWING_CONFIG.connectionTolerance,settings.osnap!==false&&settings.connectedMode);
+    return {point:normalizePoint(target.point),type:target.snapped?"intersection":"angle"};
   }
   if(settings.osnap!==false && settings.connectedMode){
     for(const w of walls){
@@ -409,8 +412,8 @@ function resolveEndPoint(
     point,
     settings.angleIncrement,
     settings.lengthIncrement,
-    !settings.snapEnabled,
-    modifiers.shiftKey,
+    !settings.snapEnabled || (!!settings.ortho && modifiers.shiftKey),
+    false,
   );
 
   /* Interseções e conexões em T */
@@ -428,7 +431,7 @@ function resolveEndPoint(
     // Evita que o snap de segmento
     // desfaça a restrição angular.
 
-    if (!modifiers.shiftKey && !settings.snapEnabled) {
+    if ((!settings.snapEnabled || (!!settings.ortho && modifiers.shiftKey))) {
       const segment = findSegmentSnap(point, walls);
 
       if (segment) {
@@ -442,7 +445,7 @@ function resolveEndPoint(
 
   /* Alinhamento livre com outras paredes */
 
-  if (settings.connectedMode && settings.osnap !== false && !settings.snapEnabled && !modifiers.shiftKey) {
+  if (settings.connectedMode && settings.osnap !== false && (!settings.snapEnabled || (!!settings.ortho && modifiers.shiftKey))) {
     const aligned = findAlignmentSnap(target, walls);
 
     if (!samePoint(aligned, target)) {
@@ -456,7 +459,7 @@ function resolveEndPoint(
   return {
     point: normalizePoint(target),
 
-    type: settings.snapEnabled || modifiers.shiftKey ? "angle" : "none",
+    type: settings.snapEnabled && !(settings.ortho && modifiers.shiftKey) ? "angle" : "none",
   };
 }
 
@@ -466,6 +469,7 @@ function resolveEndPoint(
 
 export function useWallDrawing({
   walls,
+  snapWalls=walls,
   settings,
   addWall,
 }: UseWallDrawingProps) {
@@ -480,6 +484,9 @@ export function useWallDrawing({
   const [snapPoint, setSnapPoint] = useState<Point | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  const lastPointer = useRef<Point | null>(null);
+  const [modifiers, setModifiers] = useState<DrawingModifiers>({shiftKey:false,altKey:false});
+  const orthoActive = isOrthoActive(settings.ortho,modifiers.shiftKey,modifiers.altKey);
 
   /* CAD OFFSET — shared state lives in the existing store. */
   const offsetState = usePlanStore((state) => state.offsetState);
@@ -603,7 +610,9 @@ export function useWallDrawing({
         return;
       }
 
-      const result = resolveEndPoint(start, point, walls, settings, modifiers);
+      lastPointer.current=point;
+      setModifiers(old=>old.shiftKey===modifiers.shiftKey&&old.altKey===modifiers.altKey?old:{shiftKey:modifiers.shiftKey,altKey:modifiers.altKey});
+      const result = resolveEndPoint(start, point, snapWalls, settings, modifiers);
 
       setEnd(result.point);
 
@@ -613,8 +622,28 @@ export function useWallDrawing({
 
       setError(null);
     },
-    [start, walls, settings],
+    [start, snapWalls, settings],
   );
+
+  useEffect(()=>{
+    if(!start)return;
+    const refresh=(event:KeyboardEvent)=>{
+      if(event.key!=="Shift"&&event.key!=="Alt")return;
+      if(lastPointer.current)update(lastPointer.current,event);
+    };
+    const blur=()=>{if(lastPointer.current)update(lastPointer.current,{shiftKey:false,altKey:false});};
+    window.addEventListener("keydown",refresh);
+    window.addEventListener("keyup",refresh);
+    window.addEventListener("blur",blur);
+    return()=>{window.removeEventListener("keydown",refresh);window.removeEventListener("keyup",refresh);window.removeEventListener("blur",blur);};
+  },[start,update]);
+  const previousOrtho=useRef(settings.ortho);
+  useEffect(()=>{
+    if(previousOrtho.current!==settings.ortho){
+      previousOrtho.current=settings.ortho;
+      if(start&&lastPointer.current)update(lastPointer.current,modifiers);
+    }
+  },[settings.ortho,start,update,modifiers]);
 
   /* =======================================
      CLICK
@@ -626,10 +655,12 @@ export function useWallDrawing({
         return;
       }
 
+      lastPointer.current=point;
+      setModifiers({shiftKey:modifiers.shiftKey,altKey:modifiers.altKey});
       /* Inicia um novo desenho */
 
       if (!start) {
-        const result = resolveStartPoint(point, walls, settings, modifiers);
+        const result = resolveStartPoint(point, snapWalls, settings, modifiers);
 
         setStart(result.point);
 
@@ -648,11 +679,11 @@ export function useWallDrawing({
 
       /* Confirma o próximo segmento */
 
-      const result = resolveEndPoint(start, point, walls, settings, modifiers);
+      const result = resolveEndPoint(start, point, snapWalls, settings, modifiers);
 
       commitSegment(start, result.point);
     },
-    [start, walls, settings, commitSegment],
+    [start, snapWalls, settings, commitSegment],
   );
 
   /* =======================================
@@ -693,13 +724,13 @@ export function useWallDrawing({
       // Sem edição numérica, mantém
       // exatamente o ponto conectado.
 
-      const target = hasOverride
-        ? calculateWallEndpoint(start, length, normalizeAngle(angle))
+      const target = hasOverride || orthoActive
+        ? calculateWallEndpoint(start, length, orthoActive?orthoAngle(angle):normalizeAngle(angle))
         : end;
 
       commitSegment(start, target);
     },
-    [start, end, commitSegment],
+    [start, end, commitSegment, orthoActive],
   );
 
   /* =======================================
@@ -738,7 +769,7 @@ export function useWallDrawing({
         end,
       });
 
-      const target = calculateWallEndpoint(start, length, angle);
+      const target = calculateWallEndpoint(start, length, orthoActive?orthoAngle(angle):angle);
 
       setEnd(normalizePoint(target));
 
@@ -748,7 +779,7 @@ export function useWallDrawing({
 
       setError(null);
     },
-    [start, end],
+    [start, end, orthoActive],
   );
 
   /* =======================================
@@ -772,7 +803,7 @@ export function useWallDrawing({
       const target = calculateWallEndpoint(
         start,
         length,
-        normalizeAngle(angle),
+        orthoActive?orthoAngle(angle):normalizeAngle(angle),
       );
 
       setEnd(normalizePoint(target));
@@ -783,7 +814,7 @@ export function useWallDrawing({
 
       setError(null);
     },
-    [start, end],
+    [start, end, orthoActive],
   );
 
   /* =======================================
@@ -820,6 +851,7 @@ export function useWallDrawing({
     segmentId,
 
     active: Boolean(start),
+    orthoActive,
 
     length,
 

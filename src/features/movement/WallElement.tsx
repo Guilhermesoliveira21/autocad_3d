@@ -11,6 +11,7 @@ import {
   calculateMiterCorner,
   GEOMETRY_TOLERANCE,
   snapValue,
+  isOrthoActive,
 } from "../walls/wallGeometry";
 
 import { WallEndpointHandle } from "../walls/WallEndpointHandle";
@@ -336,14 +337,7 @@ export function WallElement({
 
   const commitInteraction = usePlanStore((state) => state.commitInteraction);
 
-  const settings = usePlanStore((state) => state.wallSettings);
-
   const startPointer = useRef<Point | null>(null);
-
-  const appliedOffset = useRef<Point>({
-    x: 0,
-    y: 0,
-  });
 
   const length = calculateWallLength(wall);
 
@@ -382,6 +376,24 @@ export function WallElement({
     if (stage) {
       stage.container().style.cursor = cursor;
     }
+  };
+
+  const applyDragPointer = (event: Konva.KonvaEventObject<DragEvent>) => {
+    event.cancelBubble = true;
+    const stage = event.target.getStage(), start = startPointer.current;
+    const current = stage ? worldPointer(stage) : null;
+    event.target.position({ x: 0, y: 0 });
+    if (!start || !current) return;
+    const settings = usePlanStore.getState().wallSettings;
+    const free = !settings.snapEnabled || event.evt.altKey;
+    const dx = current.x - start.x, dy = current.y - start.y;
+    previewWallTranslate(
+      wall.id,
+      free ? dx : snapValue(dx, settings.lengthIncrement),
+      free ? dy : snapValue(dy, settings.lengthIncrement),
+      settings.connectedMode,
+      isOrthoActive(settings.ortho, event.evt.shiftKey, event.evt.altKey),
+    );
   };
 
   // Valida a geometria da parede.
@@ -488,71 +500,11 @@ export function WallElement({
 
           startPointer.current = stage ? worldPointer(stage) : null;
 
-          appliedOffset.current = {
-            x: 0,
-            y: 0,
-          };
         }}
-        onDragMove={(event) => {
-          event.cancelBubble = true;
-
-          const stage = event.target.getStage();
-          const start = startPointer.current;
-
-          const current = stage ? worldPointer(stage) : null;
-
-          event.target.position({
-            x: 0,
-            y: 0,
-          });
-
-          if (!start || !current) return;
-
-          const free = !settings.snapEnabled || event.evt.altKey;
-
-          const target = {
-            x: free
-              ? current.x - start.x
-              : snapValue(current.x - start.x, settings.lengthIncrement),
-
-            y: free
-              ? current.y - start.y
-              : snapValue(current.y - start.y, settings.lengthIncrement),
-          };
-
-          const increment = {
-            x: target.x - appliedOffset.current.x,
-
-            y: target.y - appliedOffset.current.y,
-          };
-
-          if (Math.abs(increment.x) < 1e-6 && Math.abs(increment.y) < 1e-6) {
-            return;
-          }
-
-          previewWallTranslate(
-            wall.id,
-            increment.x,
-            increment.y,
-            settings.connectedMode,
-          );
-
-          appliedOffset.current = target;
-        }}
+        onDragMove={applyDragPointer}
         onDragEnd={(event) => {
-          event.cancelBubble = true;
-
-          event.target.position({
-            x: 0,
-            y: 0,
-          });
-
+          applyDragPointer(event);
           startPointer.current = null;
-
-          appliedOffset.current = {
-            x: 0,
-            y: 0,
-          };
 
           commitInteraction();
         }}

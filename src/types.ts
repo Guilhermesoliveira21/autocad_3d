@@ -554,6 +554,9 @@ export type OffsetSettings = {
   reference: OffsetReference;
   repeat: boolean;
   copyOpenings: boolean;
+  distanceMode?: "fixed" | "through";
+  eraseSource?: boolean;
+  layerMode?: "source" | "current";
 };
 
 export type OffsetPreview = {
@@ -563,6 +566,7 @@ export type OffsetPreview = {
   distance: number;
   side: OffsetSide;
   valid: boolean;
+  error?: string;
 };
 
 export type OffsetState = {

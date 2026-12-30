@@ -55,15 +55,20 @@ import {
 import {
   calculateWallOffset,
   cadEdit,
+  trimWallEdits,
+  offsetWallError,
+  type TrimRequest,
   type CadRequest,
   replaceWallEndpoint,
   translateWall,
   updateConnectedWalls,
   validateWallGeometry,
   wallFromLengthAndAngle,
+  orthoAngle,
   type FixedEndpoint,
   type WallEndpoint,
 } from "./features/walls/wallGeometry";
+import { hasOrthoDrift, planOrthoWallEdit, planOrthoWallEndpoint, planOrthoWallTranslation } from "./features/walls/orthoMovement";
 import { getElectricalDefinition } from "./features/electrical/catalog/electricalCatalog";
 import { findNearestWall } from "./features/construction/openingGeometry";
 import {
@@ -212,6 +217,9 @@ export const DEFAULT_OFFSET_SETTINGS: OffsetSettings = {
   reference: "center",
   repeat: true,
   copyOpenings: false,
+  distanceMode: "fixed",
+  eraseSource: false,
+  layerMode: "source",
 };
 
 const emptyOffset = (): OffsetState => ({
@@ -278,6 +286,7 @@ type Store = {
   offsetSettings: OffsetSettings;
   offsetState: OffsetState;
   setOffsetDistance: (distance: number) => void;
+  setOffsetOptions: (options: Pick<Partial<OffsetSettings>, "distanceMode" | "eraseSource" | "layerMode">) => void;
   setOffsetMode: (mode: OffsetMode) => void;
   setOffsetReference: (reference: OffsetReference) => void;
   setOffsetRepeat: (repeat: boolean) => void;
@@ -292,6 +301,7 @@ type Store = {
   interactionSnapshot: Snapshot | null;
   movementWarning: string;
   runCad: (request: CadRequest) => string[];
+  runTrim: (requests: TrimRequest[]) => boolean;
   pasteCadWalls: (walls: Wall[], delta: Point) => string[];
   setTool: (tool: Tool) => void;
   setSelected: (selected: Selection) => void;
@@ -371,12 +381,14 @@ type Store = {
     endpoint: WallEndpoint,
     point: Point,
     connected: boolean,
+    ortho?: boolean,
   ) => void;
   previewWallTranslate: (
     id: string,
     dx: number,
     dy: number,
     connected: boolean,
+    ortho?: boolean,
   ) => void;
   previewFurnitureTransform: (
     id: string,
@@ -494,6 +506,7 @@ export const usePlanStore = create<Store>()(
         wallSettings: DEFAULT_WALL_SETTINGS,
         offsetSettings: { ...DEFAULT_OFFSET_SETTINGS },
         offsetState: emptyOffset(),
+        setOffsetOptions: (options) => set(s=>({offsetSettings:{...s.offsetSettings,...options},offsetState:{...s.offsetState,preview:null}})),
         setOffsetDistance: (distance) => {
           if (!Number.isFinite(distance) || distance <= 0) return;
           set((s) => ({
@@ -523,6 +536,7 @@ export const usePlanStore = create<Store>()(
         setOffsetCopyOpenings: (copyOpenings) =>
           set((s) => ({
             offsetSettings: { ...s.offsetSettings, copyOpenings },
+            offsetState: { ...s.offsetState, preview: null },
           })),
         setOffsetSource: (wallId) => {
           const s = get();
@@ -559,18 +573,8 @@ export const usePlanStore = create<Store>()(
               ? calculateWallOffset(wall, point, s.offsetSettings)
               : null;
           if (preview && project && wall) {
-            const candidate = {
-              ...wall,
-              id: "__offset_preview__",
-              start: preview.start,
-              end: preview.end,
-            };
-            preview = {
-              ...preview,
-              valid:
-                !isEntityLocked(project, wall, "walls") &&
-                !validateWallGeometry(project, candidate),
-            };
+            const error=offsetWallError(project,wall,preview,s.offsetSettings);
+            preview={...preview,valid:!error,error};
           }
           set({ offsetState: { ...s.offsetState, preview } });
         },
@@ -599,10 +603,13 @@ export const usePlanStore = create<Store>()(
             set({ movementWarning: "Escolha um lado e uma distância válida." });
             return false;
           }
+          const validation=offsetWallError(project,source,preview,s.offsetSettings);
+          if(validation){set({movementWarning:validation});return false;}
           const wall: Wall = {
             ...structuredClone(source),
             id: uid(),
             name: `${source.name} — Offset`,
+            layerId: s.offsetSettings.layerMode === "current" ? project.activeLayerId ?? "walls" : source.layerId,
             start: preview.start,
             end: preview.end,
           };
@@ -636,7 +643,7 @@ export const usePlanStore = create<Store>()(
           }
           mutate((p) => ({
             ...p,
-            walls: [...p.walls, wall],
+            walls: [...p.walls.filter(w=>!s.offsetSettings.eraseSource||w.id!==source.id), wall],
             openings: [...p.openings, ...openings],
           }));
           set({
@@ -646,7 +653,7 @@ export const usePlanStore = create<Store>()(
               ? { step: "select-side", sourceWallId: wall.id, preview: null }
               : emptyOffset(),
             movementWarning: "",
-            ...(s.offsetSettings.repeat ? {} : { tool: "select" as const }),
+            // Continue selecting source walls until Enter or Escape.
           });
           return true;
         },
@@ -655,6 +662,16 @@ export const usePlanStore = create<Store>()(
         lastSavedAt: now(),
         interactionSnapshot: null,
         movementWarning: "",
+        runTrim: (requests) => {
+          const s=get(), project=s.projects.find(p=>p.id===s.activeProjectId);
+          if(!project||s.tool!=="cad"||s.interactionSnapshot)return false;
+          try {
+            const result=trimWallEdits(project,requests,uid);
+            mutate(()=>result.project);
+            set({selected:null,movementWarning:""});
+            return true;
+          }catch(error){set({movementWarning:error instanceof Error?error.message:"Recorte inválido."});return false;}
+        },
         runCad: (request) => {
           const s=get(); const project=s.projects.find(p=>p.id===s.activeProjectId);
           if(!project||s.interactionSnapshot||s.tool!=="cad") return [];
@@ -868,43 +885,58 @@ export const usePlanStore = create<Store>()(
             if (!current) return s;
             const wall = current.walls.find((item) => item.id === wallId);
             if (wall && isEntityLocked(current, wall, "walls")) return s;
-            const updated = moveWallPerpendicular(current, wallId, dx, dy);
+            const result = s.wallSettings.ortho
+              ? planOrthoWallTranslation(current, wallId, dx, dy, s.wallSettings.connectedMode)
+              : { project: moveWallPerpendicular(current, wallId, dx, dy), error: undefined };
+            if (result.error) return { movementWarning: result.error };
+            const updated = result.project;
             return {
               projects: s.projects.map((p) =>
                 p.id === updated.id ? updated : p,
               ),
             };
           }),
-        previewWallEndpoint: (wallId, endpoint, point, connected) =>
+        previewWallEndpoint: (wallId, endpoint, point, connected, ortho) =>
           set((s) => {
             const current = s.projects.find((p) => p.id === s.activeProjectId);
             if (!current) return s;
-            const wall = current.walls.find((item) => item.id === wallId);
-            if (wall && isEntityLocked(current, wall, "walls")) return s;
-            const updated = replaceWallEndpoint(
-              current,
-              wallId,
-              endpoint,
-              point,
-              connected,
-            );
+            const base = s.interactionSnapshot ? { ...current, ...s.interactionSnapshot } : current;
+            const wall = base.walls.find((item) => item.id === wallId);
+            if (!wall || isEntityLocked(base, wall, "walls")) return s;
+            const result = (ortho ?? s.wallSettings.ortho)
+              ? planOrthoWallEndpoint(base, wallId, endpoint, point, connected)
+              : { project: replaceWallEndpoint(base, wallId, endpoint, point, connected), error: undefined };
+            if (result.error) return {
+              movementWarning: result.error,
+              ...(s.interactionSnapshot && hasOrthoDrift(base, current)
+                ? { projects: s.projects.map(p => p.id === current.id ? base : p) } : {}),
+            };
             return {
-              projects: s.projects.map((p) =>
-                p.id === updated.id ? updated : p,
-              ),
+              projects: s.projects.map(p => p.id === current.id ? result.project : p),
+              movementWarning: "",
             };
           }),
-        previewWallTranslate: (wallId, dx, dy, connected) =>
+        // During a drag dx/dy are total offsets from the interaction snapshot.
+        // Recomputing from it prevents incremental drift and makes toggling
+        // ORTHO during the same gesture restore cardinal geometry immediately.
+        previewWallTranslate: (wallId, dx, dy, connected, ortho) =>
           set((s) => {
             const current = s.projects.find((p) => p.id === s.activeProjectId);
             if (!current) return s;
-            const wall = current.walls.find((item) => item.id === wallId);
-            if (wall && isEntityLocked(current, wall, "walls")) return s;
-            const updated = translateWall(current, wallId, dx, dy, connected);
+            const base = s.interactionSnapshot ? { ...current, ...s.interactionSnapshot } : current;
+            const wall = base.walls.find((item) => item.id === wallId);
+            if (!wall || isEntityLocked(base, wall, "walls")) return s;
+            const result = (ortho ?? s.wallSettings.ortho)
+              ? planOrthoWallTranslation(base, wallId, dx, dy, connected)
+              : { project: translateWall(base, wallId, dx, dy, connected), error: undefined };
+            if (result.error) return {
+              movementWarning: result.error,
+              ...(s.interactionSnapshot && hasOrthoDrift(base, current)
+                ? { projects: s.projects.map(p => p.id === current.id ? base : p) } : {}),
+            };
             return {
-              projects: s.projects.map((p) =>
-                p.id === updated.id ? updated : p,
-              ),
+              projects: s.projects.map(p => p.id === current.id ? result.project : p),
+              movementWarning: "",
             };
           }),
         previewFurnitureTransform: (furnitureId, patch) =>
@@ -958,11 +990,18 @@ export const usePlanStore = create<Store>()(
             wall = project?.walls.find((item) => item.id === wallId);
           if (!project || !wall) return false;
           if (isEntityLocked(project, wall, "walls")) return false;
-          const nextWall = wallFromLengthAndAngle(wall, length, angle, fixed);
+          const nextWall = wallFromLengthAndAngle(wall, length, state.wallSettings.ortho ? orthoAngle(angle) : angle, fixed);
           const error = validateWallGeometry(project, nextWall);
           if (error) {
             set({ movementWarning: error });
             return false;
+          }
+          if (state.wallSettings.ortho) {
+            const result = planOrthoWallEdit(project, wallId, { start: nextWall.start, end: nextWall.end }, connected, true);
+            if (result.error) { set({ movementWarning: result.error }); return false; }
+            mutate(() => result.project);
+            set({ movementWarning: "" });
+            return true;
           }
           mutate((p) => {
             const oldPoint = fixed === "start" ? wall.end : wall.start;
@@ -989,7 +1028,7 @@ export const usePlanStore = create<Store>()(
             const timestamp = now();
             return {
               interactionSnapshot: null,
-              movementWarning: movementWarning(current),
+              movementWarning: s.movementWarning || movementWarning(current),
               ...(changed
                 ? {
                     projects: s.projects.map((p) =>
@@ -1320,6 +1359,17 @@ export const usePlanStore = create<Store>()(
           if (!project || !wall || isEntityLocked(project, wall, "walls"))
             return;
           const candidate: Wall = { ...wall, ...patch, id: wall.id };
+          if (state.wallSettings.ortho && (patch.start || patch.end)) {
+            const result = planOrthoWallEdit(project, wallId, { start: patch.start, end: patch.end }, state.wallSettings.connectedMode);
+            if (result.error) { set({ movementWarning: result.error }); return; }
+            const moved = result.project.walls.find(w => w.id === wallId)!;
+            const updated = { ...candidate, start: moved.start, end: moved.end };
+            const error = validateWallGeometry(project, updated);
+            if (error) { set({ movementWarning: error }); return; }
+            mutate(() => ({ ...result.project, walls: result.project.walls.map(w => w.id === wallId ? updated : w) }));
+            set({ movementWarning: "" });
+            return;
+          }
           if (
             patch.start !== undefined ||
             patch.end !== undefined ||
@@ -2123,11 +2173,17 @@ export const usePlanStore = create<Store>()(
             if (r) s.updateRoom(sel.id, { x: r.x + dx, y: r.y + dy });
           } else {
             const w = p.walls.find((w) => w.id === sel.id);
-            if (w)
+            if (w && s.wallSettings.ortho) {
+              const result = planOrthoWallTranslation(p, w.id, dx, dy, s.wallSettings.connectedMode);
+              if (result.error) { set({ movementWarning: result.error }); return; }
+              mutate(() => result.project);
+              set({ movementWarning: "" });
+            } else if (w) {
               s.updateWall(sel.id, {
                 start: { x: w.start.x + dx, y: w.start.y + dy },
                 end: { x: w.end.x + dx, y: w.end.y + dy },
               });
+            }
           }
         },
         undo: () =>

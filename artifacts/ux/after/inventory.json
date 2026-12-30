@@ -1,0 +1,2623 @@
+{
+  "report": [
+    {
+      "path": "/",
+      "title": "Software de arquitetura 2D e 3D online | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Começar a projetar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Explorar demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Planta técnica 2D",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Planta humanizada",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Modelagem 3D",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Maquete arquitetônica",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Render de interiores",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Render externo",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": null,
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Apartamento de 45 m², Planta humanizada",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Apartamento de 45 m², Planta técnica",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Projeto-piloto, Editor 2D",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Projeto-piloto, Editor 3D",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Apartamento de 45 m², Maquete 3D",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Ambiente residencial, Prévia 3D em tempo real",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ampliar Casa dos sonhos, Planta humanizada",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Registrar interesse",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Registrar interesse",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Registrar interesse",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": null,
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": null,
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "SelecioneArquitetosEngenheiros civisDesigners de interioresEstudantesMarceneirosProfissionais de ref",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "(00) 00000-0000",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Validar interesse",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Explorar demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/recursos",
+      "title": "Recursos | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Explorar na demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Explorar na demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Explorar na demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Explorar na demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/planos",
+      "title": "Planos | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Assinaturas ainda indisponíveis",
+          "disabled": true
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Assinaturas ainda indisponíveis",
+          "disabled": true
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Assinaturas ainda indisponíveis",
+          "disabled": true
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Assinaturas ainda indisponíveis",
+          "disabled": true
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/sobre",
+      "title": "Sobre | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/contato",
+      "title": "Contato | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Seu nome",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "voce@exemplo.com",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "SuporteSugestãoParceriaComercialEducacional",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Como podemos ajudar?",
+          "disabled": false
+        },
+        {
+          "tag": "TEXTAREA",
+          "label": "Conte um pouco mais sobre sua necessidade",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Envio indisponível na demonstração",
+          "disabled": true
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/termos",
+      "title": "Termos de uso | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/privacidade",
+      "title": "Privacidade | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Como funciona",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Perguntas frequentes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Entrar",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Experimentar gratuitamente",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Recursos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Planos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Arquitetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Engenheiros",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Designers",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Estudantes",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Sobre",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Contato",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Termos de uso",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Privacidade",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/login",
+      "title": "Entrar | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "voce@exemplo.com",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Mínimo de 8 caracteres",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Exibir senha",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Entrar na demonstração",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Esqueci minha senha",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Começar gratuitamente",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/cadastro",
+      "title": "Criar conta | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Seu nome",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "voce@exemplo.com",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Mínimo de 8 caracteres",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Exibir senha",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar acesso demonstrativo",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Voltar para o login",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/esqueci-minha-senha",
+      "title": "Recuperar acesso | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "voce@exemplo.com",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Recuperação indisponível",
+          "disabled": true
+        },
+        {
+          "tag": "A",
+          "label": "Voltar para o login",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/redefinir-senha",
+      "title": "Redefinir senha | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Ativar tema escuro",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "voce@exemplo.com",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Mínimo de 8 caracteres",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Exibir senha",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Recuperação indisponível",
+          "disabled": true
+        },
+        {
+          "tag": "A",
+          "label": "Voltar para o login",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app",
+      "title": "Dashboard | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Criar projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Ver todos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Abrir editor",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/projetos",
+      "title": "Projetos | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Pesquisar projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Abrir",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Renomear",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Duplicar",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Excluir",
+          "disabled": true
+        }
+      ]
+    },
+    {
+      "path": "/app/projetos/novo",
+      "title": "Projetos | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Usar um templateEscolha um projeto pronto para editar.",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Abrir projeto existenteAcesse os projetos deste navegador.",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": null,
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar e abrir editor",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/templates",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": "Buscar studio, apartamento, casa...",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Recentes",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento compacto — 40,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento compacto — 40,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento familiar compacto — 52,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento familiar compacto — 52,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Studio integrado — 25,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Studio integrado — 25,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "TodasApartamentosCasas térreasSobradosStudiosGaragensÁreas de lazerÁreas gourmetEdículasJardinsVaran",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "TodosModernoMinimalistaIndustrialEscandinavoJapandiContemporâneoRústicoClássicoLuxuoso",
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": null,
+          "disabled": false
+        },
+        {
+          "tag": "INPUT",
+          "label": null,
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "Todos0123",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "Todos123",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "TodosGratuitoPremiumAcadêmicoPessoal",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "TodosCom móveisSem móveis",
+          "disabled": false
+        },
+        {
+          "tag": "SELECT",
+          "label": "Mais recentesMais utilizadosMenor áreaMaior áreaNome",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Limpar filtros",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento compacto — 40,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento compacto — 40,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento familiar compacto — 52,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento familiar compacto — 52,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento com varanda — 62,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento com varanda — 62,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento com escritório — 78,7 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento com escritório — 78,7 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento três dormitórios — 86,3 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento três dormitórios — 86,3 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Apartamento amplo com varanda — 127,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Apartamento amplo com varanda — 127,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Casa compacta — 42 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Casa compacta — 42 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Casa popular dois quartos — 58,5 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Casa popular dois quartos — 58,5 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Casa com garagem individual — 77,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Casa com garagem individual — 77,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Casa familiar três quartos — 101 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Casa familiar três quartos — 101 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Casa com ala gourmet — 138 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Casa com ala gourmet — 138 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Casa ampla com área gourmet — 162 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Casa ampla com área gourmet — 162 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Garagem individual — 24,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Garagem individual — 24,1 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Garagem dupla com oficina — 46,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Garagem dupla com oficina — 46,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Garagem tripla — 72 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Garagem tripla — 72 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Studio integrado — 25,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Studio integrado — 25,2 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Loft industrial — 35,8 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Loft industrial — 35,8 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Espaço gourmet — 51,8 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Espaço gourmet — 51,8 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Pavilhão gourmet com varanda — 62,4 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Pavilhão gourmet com varanda — 62,4 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Adicionar aos favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visualizar Escritório com recepção — 53,9 m²",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Criar projeto com Escritório com recepção — 53,9 m²",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/materiais",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/favoritos",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/galeria",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/assinatura",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/configuracoes",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/app/ajuda",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "ArqPlanSTUDIO",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Visão geral",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Meus projetos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Novo projeto",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Templates",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Materiais",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Favoritos",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Galeria",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Minha assinatura",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Central de ajuda",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Conhecer planos",
+          "disabled": false
+        },
+        {
+          "tag": "BUTTON",
+          "label": "Abrir menu",
+          "disabled": false
+        },
+        {
+          "tag": "A",
+          "label": "Configurações do perfil",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/nao-existe",
+      "title": "ArqPlan Studio | ArqPlan Studio",
+      "overflow": false,
+      "controls": [
+        {
+          "tag": "A",
+          "label": "Voltar ao início",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "path": "/editor",
+      "width": 1366,
+      "height": 768,
+      "overflow": false,
+      "editor": {
+        "x": 248,
+        "y": 200,
+        "width": 824,
+        "height": 525,
+        "top": 200,
+        "right": 1072,
+        "bottom": 725,
+        "left": 248
+      },
+      "toolbar": {
+        "x": 0,
+        "y": 60,
+        "width": 1366,
+        "height": 47,
+        "top": 60,
+        "right": 1366,
+        "bottom": 107,
+        "left": 0
+      }
+    },
+    {
+      "path": "/editor",
+      "width": 1920,
+      "height": 1080,
+      "overflow": false,
+      "editor": {
+        "x": 248,
+        "y": 200,
+        "width": 1378,
+        "height": 837,
+        "top": 200,
+        "right": 1626,
+        "bottom": 1037,
+        "left": 248
+      },
+      "toolbar": {
+        "x": 0,
+        "y": 60,
+        "width": 1920,
+        "height": 47,
+        "top": 60,
+        "right": 1920,
+        "bottom": 107,
+        "left": 0
+      }
+    },
+    {
+      "path": "/editor",
+      "width": 2560,
+      "height": 1440,
+      "overflow": false,
+      "editor": {
+        "x": 248,
+        "y": 200,
+        "width": 2018,
+        "height": 1197,
+        "top": 200,
+        "right": 2266,
+        "bottom": 1397,
+        "left": 248
+      },
+      "toolbar": {
+        "x": 0,
+        "y": 60,
+        "width": 2560,
+        "height": 47,
+        "top": 60,
+        "right": 2560,
+        "bottom": 107,
+        "left": 0
+      }
+    },
+    {
+      "path": "/editor",
+      "width": 3840,
+      "height": 2160,
+      "overflow": false,
+      "editor": {
+        "x": 248,
+        "y": 200,
+        "width": 3298,
+        "height": 1917,
+        "top": 200,
+        "right": 3546,
+        "bottom": 2117,
+        "left": 248
+      },
+      "toolbar": {
+        "x": 0,
+        "y": 60,
+        "width": 3840,
+        "height": 47,
+        "top": 60,
+        "right": 3840,
+        "bottom": 107,
+        "left": 0
+      }
+    }
+  ],
+  "errors": []
+}

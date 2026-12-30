@@ -8,6 +8,7 @@ async function createProject(page: Page) {
   await page.getByLabel('Nome do projeto').fill('Teste UX')
   await page.getByRole('button', { name: 'Criar e abrir editor' }).click()
   await expect(page.locator('.canvas-wrap canvas').first()).toBeVisible()
+  await page.getByLabel('Perfil de trabalho').selectOption('architect')
 }
 async function active(page: Page): Promise<Project> {
   return page.evaluate(() => {
@@ -62,6 +63,10 @@ test('cinco perfis, favoritos e painéis persistem sem bloquear ferramentas', as
   for(const [profile,library] of [['architect','Construção'],['engineer','Elétrica'],['joiner','Planejados'],['interior','Móveis'],['beginner','Construção']]) {
     await page.getByLabel('Perfil de trabalho').selectOption(profile)
     await expect(page.locator('.library-nav button.active')).toContainText(library)
+    if (profile === 'beginner') {
+      await expect(page.getByRole('region',{name:'Passos do projeto'})).toBeVisible()
+      await page.getByLabel('Perfil de trabalho').selectOption('architect')
+    }
     await expect(page.getByRole('button',{name:'Modificar',exact:true})).toBeVisible()
   }
   await page.getByLabel('Perfil de trabalho').selectOption('architect')

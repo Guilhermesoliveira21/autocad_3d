@@ -1,3 +1,5 @@
+import { TrimControls, OffsetControls, type TrimMode, type TrimSelection } from "./features/cad/CadCommandPanels";
+import "./features/cad/cadCommands.css";
 import { layoutModules } from './features/custom-furniture/utils/layoutEngine';
 import { shapeArea, shapeEdges, shapeLabel, shapePieces, addShapeCut, shapeContains } from "./features/geometry/roomShape";
 import { vertical, stairSteps, stepOutline, openingsFor, floorContent, type VerticalPlacement } from "./features/vertical/model";
@@ -38,6 +40,13 @@ import { WallConnectionIndicator } from "./features/walls/WallConnectionIndicato
 import { WallPolygonRooms } from "./features/walls/WallPolygonRooms";
 import {
   cadEdit,
+  planWallTrim,
+  trimWallEdits,
+  trimSelectionPoints,
+  constrainOrtho,
+  isOrthoActive,
+  type TrimPlan,
+  type TrimRequest,
   type CadOperation,
   projectPointToSegment,
   calculateWallAngle,
@@ -89,6 +98,7 @@ export function Editor2D({
   const {
     tool,
     setOffsetDistance,
+    setOffsetOptions,
     setOffsetReference,
     setOffsetRepeat,
     setOffsetCopyOpenings,
@@ -174,9 +184,9 @@ export function Editor2D({
     },
     [viewBounds, size],
   );
-  const visibleWalls = project.walls.filter((item) =>
+  const visibleWalls = useMemo(()=>project.walls.filter((item) =>
     isEntityVisible(project, item, "walls", "2d"),
-  );
+  ),[project]);
   const visibleRooms = project.rooms.filter((item) =>
     isEntityVisible(project, item, "floors", "2d"),
   );
@@ -215,13 +225,36 @@ export function Editor2D({
     : { ...dimensions, visible: false };
   const wallDrawing = useWallDrawing({
     walls: project.walls,
+    snapWalls: visibleWalls,
     settings: wallSettings,
     addWall,
   });
   const offsetActive = tool === "offset" && !electricalOnly;
   const cadActive = tool === "cad" && !electricalOnly;
+  const {
+    offsetState,
+    offsetSettings,
+    offsetClick,
+    offsetUpdate,
+  } = wallDrawing;
+  const [offsetMeasuring,setOffsetMeasuring]=useState(false);
+  const [offsetMeasureStart,setOffsetMeasureStart]=useState<Point|null>(null);
+  const [offsetHoverId,setOffsetHoverId]=useState<string|null>(null);
+  const [offsetDistanceText, setOffsetDistanceText] = useState(
+    String(offsetSettings.distance),
+  );
   const [cadIds,setCadIds] = useState<string[]>([]);
   const [cadOp,setCadOp] = useState<CadOperation>("trim");
+  const trimActive=cadActive&&cadOp==="trim";
+  const [trimMode,setTrimMode]=useState<TrimMode>("quick");
+  const [trimSelectingBoundaries,setTrimSelectingBoundaries]=useState(false);
+  const [trimExtendEdges,setTrimExtendEdges]=useState(false);
+  const [trimEraseUncut,setTrimEraseUncut]=useState(false);
+  const [trimSelection,setTrimSelection]=useState<TrimSelection>("single");
+  const [trimAnchor,setTrimAnchor]=useState<Point|null>(null);
+  const [trimPointer,setTrimPointer]=useState<Point|null>(null);
+  const [trimShift,setTrimShift]=useState(false);
+  const [trimCompleted,setTrimCompleted]=useState(0);
   const [cadPoints,setCadPoints] = useState<Point[]>([]);
   const [cadPicking,setCadPicking] = useState(false);
   const [cadDistance,setCadDistance] = useState("1");
@@ -238,12 +271,53 @@ export function Editor2D({
   const cadSelected=cadAllowed.filter(w=>cadIds.includes(w.id));
   const neededPoints=({trim:1,extend:0,join:0,break:1,mirror:2,array:2,"rect-array":2,"polar-array":1,chamfer:0,fillet:0} as const)[cadOp];
   const cadNumber=(v:string)=>v.trim()?Number(v.replace(",",".")):NaN;
-  const selectCadOp=(op:CadOperation)=>{setCadOp(op);setCadPoints([]);setCadPicking(false);};
+  const selectCadOp=(op:CadOperation)=>{setCadOp(op);setCadPoints([]);setCadPicking(false);setCadIds([]);setTrimAnchor(null);setTrimPointer(null);setTrimCompleted(0);setTrimSelectingBoundaries(op==="trim"&&trimMode==="standard");};
   const logCad=(message:string)=>setCadLog(old=>[...old.slice(-5),message]);
   const cadRequest={operation:cadOp,ids:cadIds.filter(id=>cadAllowed.some(w=>w.id===id)),points:cadPoints,distance:cadNumber(cadDistance),count:cadNumber(cadCount),rows:cadNumber(cadRows),angle:cadNumber(cadAngle)};
   let cadPreviewWalls: Wall[]=[];
   let cadPreviewError="";
-  if(cadActive&&cadRequest.ids.length&&cadPoints.length>=neededPoints){try{let index=0;const result=cadEdit(project,cadRequest,()=>`__cad_preview_${++index}`);cadPreviewWalls=result.project.walls.filter(w=>result.ids.includes(w.id));}catch(error){cadPreviewError=error instanceof Error?error.message:"Operação inválida.";}}
+  if(cadActive&&!trimActive&&cadRequest.ids.length&&cadPoints.length>=neededPoints){try{let index=0;const result=cadEdit(project,cadRequest,()=>`__cad_preview_${++index}`);cadPreviewWalls=result.project.walls.filter(w=>result.ids.includes(w.id));}catch(error){cadPreviewError=error instanceof Error?error.message:"Operação inválida.";}}
+  const trimBoundaries=trimMode==="standard"&&cadIds.length?cadIds.filter(id=>visibleWalls.some(w=>w.id===id)):visibleWalls.map(w=>w.id);
+  const nearestCadWall=(point:Point, walls:Wall[])=>walls.map(w=>({w,d:projectPointToSegment(point,w.start,w.end).distance})).filter(x=>x.d<=x.w.thickness/2+8/(PPM*scale)).sort((a,b)=>a.d-b.d)[0]?.w;
+  const makeTrimRequest=(wallId:string,point:Point,extendTarget=false):TrimRequest=>({wallId,point,boundaryIds:trimBoundaries,extendEdges:trimExtendEdges,extendTarget,eraseUncut:trimMode==="quick"&&trimEraseUncut});
+  let trimPreview:TrimPlan|null=null;
+  let trimPreviewError="";
+  if(trimActive&&!trimSelectingBoundaries&&trimSelection==="single"&&trimPointer){
+    const target=nearestCadWall(trimPointer,visibleWalls);
+    if(target){
+      const request=makeTrimRequest(target.id,trimPointer,trimShift);
+      try{
+        trimPreview=planWallTrim(project,request);
+        let n=0;trimWallEdits(project,[request],()=>`__trim_preview_${++n}`);
+      }catch(error){trimPreview=null;trimPreviewError=error instanceof Error?error.message:"Recorte inválido.";}
+    }
+  }
+  const setTrimMethod=(mode:TrimMode)=>{
+    setTrimMode(mode);setCadIds([]);setTrimSelectingBoundaries(mode==="standard");setTrimAnchor(null);setTrimPointer(null);
+  };
+  const confirmTrimBoundaries=()=>{setTrimSelectingBoundaries(false);setTrimAnchor(null);};
+  const handleTrimClick=(point:Point,shift:boolean)=>{
+    if(trimSelectingBoundaries){
+      const boundary=nearestCadWall(point,visibleWalls);
+      if(boundary)setCadIds(old=>old.includes(boundary.id)?old.filter(id=>id!==boundary.id):[...old,boundary.id]);
+      return;
+    }
+    let requests:TrimRequest[]=[];
+    if(trimSelection==="single"){
+      const wall=nearestCadWall(point,visibleWalls);
+      if(!wall)return;
+      requests=[makeTrimRequest(wall.id,point,shift)];
+    }else{
+      if(!trimAnchor){setTrimAnchor(point);return;}
+      const targets=cadAllowed.filter(w=>trimMode!=="standard"||!cadIds.includes(w.id));
+      requests=trimSelectionPoints(targets,trimAnchor,point,trimSelection).map(p=>makeTrimRequest(p.wallId,p.point));
+      setTrimAnchor(null);
+      if(!requests.length){logCad("Nenhum trecho encontrado.");return;}
+    }
+    if(usePlanStore.getState().runTrim(requests)){setTrimCompleted(n=>n+1);setTrimPointer(null);}
+  };
+  const finishCadCommand=()=>{const state=usePlanStore.getState();state.cancelOffset();state.setSelected(null);state.setTool("select");};
+  const undoCadCommand=()=>{const state=usePlanStore.getState();state.undo();setTrimPointer(null);setTrimAnchor(null);setOffsetMeasuring(false);setOffsetMeasureStart(null);setTrimCompleted(n=>Math.max(0,n-1));};
   const applyCad=()=>{
     const ids=usePlanStore.getState().runCad(cadRequest);
     if(ids.length){setCadIds(ids);setCadPoints([]);setCadPicking(false);logCad(cadOp+": concluído");}
@@ -259,7 +333,7 @@ export function Editor2D({
     const ids=usePlanStore.getState().pasteCadWalls(saved.walls,{x:pointer.x-first.x,y:pointer.y-first.y});
     if(ids.length){setCadIds(ids);logCad(ids.length+" parede(s) coladas.");}
   };
-  useEffect(()=>{setCadIds([]);setCadPoints([]);setCadPicking(false);setCadBox(null);cadStart.current=null;},[project.id,cadActive]);
+  useEffect(()=>{setCadIds([]);setCadPoints([]);setCadPicking(false);setCadBox(null);cadStart.current=null;setTrimPointer(null);setTrimAnchor(null);setTrimCompleted(0);setTrimSelectingBoundaries(cadActive&&cadOp==="trim"&&trimMode==="standard");},[project.id,cadActive,cadOp,trimMode]);
   useEffect(()=>{
     if(!cadActive)return;
     const keydown=(e:KeyboardEvent)=>{
@@ -273,25 +347,63 @@ export function Editor2D({
     };
     window.addEventListener("keydown",keydown,true);return()=>window.removeEventListener("keydown",keydown,true);
   });
+  useEffect(()=>{
+    if(!trimActive&&!offsetActive)return;
+    const keydown=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented||document.querySelector('[role="dialog"][aria-modal="true"]'))return;
+      if(e.key==="Shift"){setTrimShift(true);return;}
+      const target=e.target;
+      if(target instanceof HTMLElement&&(target.isContentEditable||target.closest("input,textarea,select,button,[role=textbox]")))return;
+      if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+      if(e.key==="Enter"){
+        e.preventDefault();e.stopImmediatePropagation();
+        if(trimActive&&trimSelectingBoundaries)confirmTrimBoundaries();else finishCadCommand();
+      }else if(e.key.toLowerCase()==="u"){
+        e.preventDefault();e.stopImmediatePropagation();undoCadCommand();
+      }
+    };
+    const keyup=(e:KeyboardEvent)=>{if(e.key==="Shift")setTrimShift(false);};
+    const blur=()=>setTrimShift(false);
+    window.addEventListener("keydown",keydown,true);window.addEventListener("keyup",keyup);window.addEventListener("blur",blur);
+    return()=>{window.removeEventListener("keydown",keydown,true);window.removeEventListener("keyup",keyup);window.removeEventListener("blur",blur);};
+  });
   const commandMap:Record<string,CadOperation>={TR:"trim",TRIM:"trim",EX:"extend",EXTEND:"extend",J:"join",JOIN:"join",BR:"break",BREAK:"break",MI:"mirror",MIRROR:"mirror",AR:"array",ARRAY:"array",RECT:"rect-array",POLAR:"polar-array",CHA:"chamfer",CHAMFER:"chamfer",F:"fillet",FILLET:"fillet"};
-  const submitCadCommand=(raw=cadCommand)=>{const cmd=raw.trim().toUpperCase();setCadCommand("");if(commandMap[cmd]){usePlanStore.getState().setTool("cad");selectCadOp(commandMap[cmd]);logCad(cmd+" — selecione as paredes.");}else if(cmd==="OSNAP"||cmd==="ORTHO"){usePlanStore.getState().updateWallSettings(cmd==="OSNAP"?{osnap:wallSettings.osnap===false}:{ortho:!wallSettings.ortho});}else if(cmd==="O"||cmd==="OFFSET")usePlanStore.getState().setTool("offset");else if(cmd==="COPY"||cmd==="PASTE"){if(!cadActive){usePlanStore.getState().setTool("cad");logCad("Selecione paredes no CAD antes de copiar ou colar.");}else if(cmd==="COPY")copyCad();else pasteCad();}else if(cmd)logCad("Comando não reconhecido: "+cmd);};
+  const submitCadCommand=(raw=cadCommand)=>{
+    const cmd=raw.trim().toUpperCase();setCadCommand("");
+    const state=usePlanStore.getState();
+    if(state.tool==="offset"){
+      const number=Number(cmd.replace(",","."));
+      if(cmd&&Number.isFinite(number)&&number>0){state.setOffsetOptions({distanceMode:"fixed"});state.setOffsetDistance(number);setOffsetDistanceText(String(number));setOffsetMeasuring(false);setOffsetMeasureStart(null);return;}
+      if(["THROUGH","DISTANCE","MULTIPLE","ERASE","LAYER","UNDO","EXIT"].includes(cmd)){
+        if(cmd==="THROUGH"||cmd==="DISTANCE"){state.setOffsetOptions({distanceMode:cmd==="THROUGH"?"through":"fixed"});setOffsetMeasuring(false);setOffsetMeasureStart(null);}
+        else if(cmd==="MULTIPLE")state.setOffsetRepeat(!state.offsetSettings.repeat);
+        else if(cmd==="ERASE")state.setOffsetOptions({eraseSource:!state.offsetSettings.eraseSource});
+        else if(cmd==="LAYER")state.setOffsetOptions({layerMode:state.offsetSettings.layerMode==="current"?"source":"current"});
+        else if(cmd==="UNDO")undoCadCommand();else finishCadCommand();
+        return;
+      }
+    }
+    if(trimActive&&["QUICK","STANDARD","FENCE","CROSSING","EDGE","ERASE","UNDO","EXIT"].includes(cmd)){
+      if(cmd==="QUICK"||cmd==="STANDARD")setTrimMethod(cmd==="QUICK"?"quick":"standard");
+      else if(cmd==="FENCE"||cmd==="CROSSING"){setTrimSelection(cmd==="FENCE"?"fence":"crossing");setTrimAnchor(null);}
+      else if(cmd==="EDGE")setTrimExtendEdges(value=>!value);
+      else if(cmd==="ERASE"&&trimMode==="quick")setTrimEraseUncut(value=>!value);
+      else if(cmd==="UNDO")undoCadCommand();else if(cmd==="EXIT")finishCadCommand();
+      return;
+    }
+    if(commandMap[cmd]){state.setTool("cad");selectCadOp(commandMap[cmd]);logCad(cmd+" — selecione as paredes.");}
+    else if(cmd==="OSNAP"||cmd==="ORTHO"){state.updateWallSettings(cmd==="OSNAP"?{osnap:wallSettings.osnap===false}:{ortho:!wallSettings.ortho});}
+    else if(cmd==="O"||cmd==="OFFSET")state.setTool("offset");
+    else if(cmd==="COPY"||cmd==="PASTE"){if(!cadActive){state.setTool("cad");logCad("Selecione paredes no CAD antes de copiar ou colar.");}else if(cmd==="COPY")copyCad();else pasteCad();}
+    else if(cmd)logCad("Comando não reconhecido: "+cmd);
+  };
 
   useEffect(()=>{const run=(e:Event)=>{const cmd=(e as CustomEvent<unknown>).detail;if(typeof cmd!=="string"||electricalOnly||verticalPlacement||usePlanStore.getState().interactionSnapshot)return;submitCadCommand(cmd);};window.addEventListener("arqplan:cad-command",run);return()=>window.removeEventListener("arqplan:cad-command",run);});
 
-  const {
-    offsetState,
-    offsetSettings,
-    offsetClick,
-    offsetUpdate,
-    offsetCancel,
-  } = wallDrawing;
-  const [offsetDistanceText, setOffsetDistanceText] = useState(
-    String(offsetSettings.distance),
-  );
   const offsetDistanceValid =
-    offsetDistanceText.trim() !== "" &&
+    offsetSettings.distanceMode === "through" || (offsetDistanceText.trim() !== "" &&
     Number.isFinite(Number(offsetDistanceText.replace(",", "."))) &&
-    Number(offsetDistanceText.replace(",", ".")) > 0;
+    Number(offsetDistanceText.replace(",", ".")) > 0);
   const offsetSource = offsetActive
     ? visibleWalls.find((wall) => wall.id === offsetState.sourceWallId)
     : undefined;
@@ -303,6 +415,7 @@ export function Editor2D({
       : null;
 
   useEffect(() => {
+    setOffsetMeasuring(false);setOffsetMeasureStart(null);setOffsetHoverId(null);
     if (!offsetActive) return;
     setOffsetDistanceText(
       String(usePlanStore.getState().offsetSettings.distance),
@@ -382,10 +495,12 @@ export function Editor2D({
   useEffect(()=>{setDraft(null);},[tool,project.id,building.activeId]);
   const onDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if(e.evt.button===2)return;
+    if((tool==="cad"||tool==="offset")&&document.activeElement instanceof HTMLElement)document.activeElement.blur();
     if(verticalPlacement){if(e.evt.button===0)onVerticalPlace?.(meterPoint());return;}
     if(tool === "cad"){
       if(!cadActive||e.evt.button!==0)return;
       const point=meterPoint(true);
+      if(trimActive){handleTrimClick(point,e.evt.shiftKey);return;}
       if(cadPicking){const points=[...cadPoints,point];setCadPoints(points);if(points.length>=neededPoints)setCadPicking(false);return;}
       if(e.evt.shiftKey){cadStart.current=point;cadDrag.current=false;setCadBox({start:point,end:point});return;}
       const nearest=cadAllowed.map(w=>({w,d:projectPointToSegment(point,w.start,w.end).distance})).filter(x=>x.d<=x.w.thickness/2+8/(PPM*scale)).sort((a,b)=>a.d-b.d)[0];
@@ -393,6 +508,16 @@ export function Editor2D({
       return;
     }
     if (tool === "offset") {
+      if (offsetActive && e.evt.button===0 && offsetMeasuring){
+        const p=meterPoint(true);
+        if(!offsetMeasureStart)setOffsetMeasureStart(p);
+        else {
+          const end=isOrthoActive(wallSettings.ortho,e.evt.shiftKey,e.evt.altKey)?constrainOrtho(offsetMeasureStart,p):p;
+          const value=distance(offsetMeasureStart,end);
+          if(value>0.001){setOffsetDistance(+value.toFixed(6));setOffsetDistanceText(String(+value.toFixed(6)));setOffsetMeasuring(false);setOffsetMeasureStart(null);}
+        }
+        return;
+      }
       if (offsetActive && e.evt.button === 0 && offsetDistanceValid) {
         offsetClick(meterPoint(true), 8 / (PPM * scale));
       }
@@ -427,11 +552,14 @@ export function Editor2D({
     const stagePoint = stageRef.current?.getPointerPosition() ?? { x: 0, y: 0 };
     setScreenPointer(stagePoint);
     const p = meterPoint(tool === "wall" || tool === "offset" || tool === "cad");
-    setPointer(p);
+    setPointer(offsetActive&&offsetMeasuring&&offsetMeasureStart&&isOrthoActive(wallSettings.ortho,e.evt.shiftKey,e.evt.altKey)?constrainOrtho(offsetMeasureStart,p):p);
     if(verticalPlacement)return;
-    if(tool==="cad") {if(cadStart.current){if(distance(cadStart.current,p)>4/(PPM*scale))cadDrag.current=true;setCadBox({start:cadStart.current,end:p});}return;}
+    if(tool==="cad") {if(trimActive){setTrimPointer(p);setTrimShift(e.evt.shiftKey);return;}if(cadStart.current){if(distance(cadStart.current,p)>4/(PPM*scale))cadDrag.current=true;setCadBox({start:cadStart.current,end:p});}return;}
     if (tool === "offset") {
-      if (offsetActive) offsetUpdate(offsetDistanceValid ? p : null);
+      if(offsetActive){
+        if(offsetMeasuring){offsetUpdate(null);setOffsetHoverId(null);}
+        else {offsetUpdate(offsetDistanceValid?p:null);setOffsetHoverId(offsetState.step==="select-source"?nearestCadWall(p,visibleWalls)?.id??null:null);}
+      }
       return;
     }
     if (tool === "apply-floor" || tool === "place-furniture") {
@@ -442,9 +570,9 @@ export function Editor2D({
       setFloorHoverRoomId(room?.id ?? null);
     } else if (floorHoverRoomId) setFloorHoverRoomId(null);
     if (tool === "wall" && wallDrawing.active) wallDrawing.update(p, e.evt);
-    if (draft) setDraft({ ...draft, end: p });
+    if (draft) setDraft({ ...draft, end: tool==="measure"&&isOrthoActive(wallSettings.ortho,e.evt.shiftKey,e.evt.altKey)?constrainOrtho(draft.start,p):p });
   };
-  const onUp = () => {
+  const onUp = (e:Konva.KonvaEventObject<MouseEvent>) => {
     if(verticalPlacement)return;
     if(tool==="cad"){
       if(cadStart.current){const a=cadStart.current,b=meterPoint(true);if(cadDrag.current){const inside=(p:Point)=>p.x>=Math.min(a.x,b.x)&&p.x<=Math.max(a.x,b.x)&&p.y>=Math.min(a.y,b.y)&&p.y<=Math.max(a.y,b.y);setCadIds(old=>[...new Set([...old,...cadAllowed.filter(w=>inside(w.start)&&inside(w.end)).map(w=>w.id)])]);}else{const nearest=cadAllowed.map(w=>({w,d:projectPointToSegment(b,w.start,w.end).distance})).filter(x=>x.d<=x.w.thickness/2+8/(PPM*scale)).sort((x,y)=>x.d-y.d)[0];if(nearest)setCadIds(old=>old.includes(nearest.w.id)?old.filter(id=>id!==nearest.w.id):[...old,nearest.w.id]);}cadStart.current=null;setCadBox(null);}return;
@@ -470,7 +598,8 @@ export function Editor2D({
       try{if(!r||r.locked||isEntityLocked(project,r,"floors"))throw Error("Selecione um cômodo desbloqueado.");updateRoom(r.id,{cutouts:addShapeCut(r,draft.start,meterPoint())});usePlanStore.getState().setTool("select");}catch(error){usePlanStore.setState({movementWarning:error instanceof Error?error.message:"Recorte inválido."});}
       setDraft(null);return;
     }
-    if (distance(draft.start, draft.end) > 0.15) {
+    const measureEnd=tool==="measure"?(isOrthoActive(wallSettings.ortho,e.evt.shiftKey,e.evt.altKey)?constrainOrtho(draft.start,meterPoint()):meterPoint()):draft.end;
+    if (distance(draft.start, measureEnd) > 0.15) {
       if (tool === "room")
         addRoom({
           x: Math.min(draft.start.x, draft.end.x),
@@ -478,7 +607,7 @@ export function Editor2D({
           width: Math.abs(draft.end.x - draft.start.x),
           length: Math.abs(draft.end.y - draft.start.y),
         });
-      else if (tool === "measure") addMeasurement(draft.start, draft.end);
+      else if (tool === "measure") addMeasurement(draft.start, measureEnd);
     }
     setDraft(null);
   };
@@ -711,8 +840,8 @@ export function Editor2D({
         onMouseMove={onMove}
         onMouseUp={onUp}
         onMouseLeave={() => {
-          if (offsetActive) offsetUpdate(null);
-          if(cadActive){cadStart.current=null;setCadBox(null);}if(["room-cut","area","area-cut"].includes(tool))setDraft(null);
+          if (offsetActive) {offsetUpdate(null);setOffsetHoverId(null);}
+          if(cadActive){cadStart.current=null;setCadBox(null);setTrimPointer(null);}if(["room-cut","area","area-cut"].includes(tool))setDraft(null);
         }}
         onWheel={onWheel}
       >
@@ -857,6 +986,7 @@ export function Editor2D({
               start={wallDrawing.start}
               end={wallDrawing.end}
               scale={scale}
+              orthoActive={wallDrawing.orthoActive}
             />
           )}
           {tool === "wall" && connectionPoint && (
@@ -898,12 +1028,19 @@ export function Editor2D({
         {verticalPlacement&&<Layer listening={false}>{verticalPlacement.kind==='slab'?shapePieces({...verticalPlacement.value,...pointer}).map((a,i)=><Rect key={i} x={a.x*PPM} y={a.y*PPM} width={a.width*PPM} height={a.length*PPM} fill="#16896922" stroke="#168969" strokeWidth={2/scale} dash={[6/scale,4/scale]}/>):stairSteps(building,verticalPlacement.value).map((t,i)=><Line key={i} points={stepOutline({...verticalPlacement.value,...pointer},t).flatMap(p=>[p.x*PPM,p.y*PPM])} closed fill="#16896922" stroke="#168969" strokeWidth={1/scale}/>)}</Layer>}
         {/* Offset overlay: visual feedback never intercepts pointer events. */}
         {cadActive && <Layer listening={false}>
-          {cadSelected.map(w=><Line key={w.id} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#2563eb" opacity={0.7} strokeWidth={Math.max(w.thickness*PPM,3/scale)}/>)}
+          {(trimActive?(trimMode==="standard"?visibleWalls.filter(w=>cadIds.includes(w.id)):[]):cadSelected).map(w=><Line key={w.id} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#2563eb" opacity={0.7} strokeWidth={Math.max(w.thickness*PPM,3/scale)}/>)}
+          {trimPreview&&<>
+            {trimPreview.keep.map((piece,i)=><Line key={i} points={[piece.start.x*PPM,piece.start.y*PPM,piece.end.x*PPM,piece.end.y*PPM]} stroke="#168969" opacity={.92} strokeWidth={Math.max(trimPreview!.wall.thickness*PPM,3/scale)} dash={[7/scale,3/scale]}/>)}
+            {trimPreview.removed&&<Line points={[trimPreview.removed.start.x*PPM,trimPreview.removed.start.y*PPM,trimPreview.removed.end.x*PPM,trimPreview.removed.end.y*PPM]} stroke="#dc2626" opacity={.9} strokeWidth={Math.max(trimPreview.wall.thickness*PPM,4/scale)} dash={[8/scale,4/scale]}/>}
+          </>}
+          {trimActive&&trimAnchor&&trimPointer&&(trimSelection==="fence"?<Line points={[trimAnchor.x*PPM,trimAnchor.y*PPM,trimPointer.x*PPM,trimPointer.y*PPM]} stroke="#2563eb" strokeWidth={2/scale} dash={[7/scale,4/scale]}/>:<Rect x={Math.min(trimAnchor.x,trimPointer.x)*PPM} y={Math.min(trimAnchor.y,trimPointer.y)*PPM} width={Math.abs(trimAnchor.x-trimPointer.x)*PPM} height={Math.abs(trimAnchor.y-trimPointer.y)*PPM} fill="#16896918" stroke="#168969" dash={[6/scale,3/scale]} strokeWidth={1/scale}/>)}
           {cadPreviewWalls.map(w=><Line key={`preview-${w.id}`} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#168969" opacity={0.85} strokeWidth={Math.max(w.thickness*PPM,3/scale)} dash={[7/scale,4/scale]}/>)}
           {cadPoints.map((p,i)=><Group key={i}><Rect x={p.x*PPM-4/scale} y={p.y*PPM-4/scale} width={8/scale} height={8/scale} fill="#168969"/><Text x={p.x*PPM+6/scale} y={p.y*PPM} text={String(i+1)} fontSize={12/scale} fill="#168969"/></Group>)}
           {cadPoints.length>0&&neededPoints===2&&<Line points={[cadPoints[0].x*PPM,cadPoints[0].y*PPM,(cadPoints[1]??pointer).x*PPM,(cadPoints[1]??pointer).y*PPM]} stroke="#168969" strokeWidth={2/scale} dash={[6/scale,4/scale]}/>}
           {cadBox&&<Rect x={Math.min(cadBox.start.x,cadBox.end.x)*PPM} y={Math.min(cadBox.start.y,cadBox.end.y)*PPM} width={Math.abs(cadBox.start.x-cadBox.end.x)*PPM} height={Math.abs(cadBox.start.y-cadBox.end.y)*PPM} fill="#2563eb18" stroke="#2563eb" strokeWidth={1/scale}/>}
         </Layer>}
+        {offsetActive&&!offsetSource&&offsetHoverId&&!offsetMeasuring&&<Layer listening={false}>{visibleWalls.filter(w=>w.id===offsetHoverId).map(w=><Line key={w.id} points={[w.start.x*PPM,w.start.y*PPM,w.end.x*PPM,w.end.y*PPM]} stroke="#2563eb" opacity={.6} strokeWidth={Math.max(w.thickness*PPM,3/scale)}/>)}</Layer>}
+        {offsetActive&&offsetMeasuring&&offsetMeasureStart&&<Layer listening={false}><Line points={[offsetMeasureStart.x*PPM,offsetMeasureStart.y*PPM,pointer.x*PPM,pointer.y*PPM]} stroke="#2563eb" strokeWidth={2/scale} dash={[6/scale,3/scale]}/><Text x={(offsetMeasureStart.x+pointer.x)*PPM/2} y={(offsetMeasureStart.y+pointer.y)*PPM/2-16/scale} text={distance(offsetMeasureStart,pointer).toFixed(3)+" m"} fill="#2563eb" fontSize={12/scale}/></Layer>}
         {offsetActive && offsetSource && (
           <Layer listening={false}>
             <Line
@@ -935,7 +1072,7 @@ export function Editor2D({
                 const nx = dx / length,
                   ny = dy / length;
                 const inset =
-                  offsetSettings.reference === "face"
+                  offsetSettings.reference === "face" && offsetSettings.distanceMode !== "through"
                     ? offsetSource.thickness / 2
                     : 0;
                 const a = {
@@ -1006,8 +1143,9 @@ export function Editor2D({
         <label>Operação<select value={cadOp} onChange={e=>selectCadOp(e.target.value as CadOperation)}>
           {Object.entries({trim:"Trim — Aparar",extend:"Extend — Estender",join:"Join — Unir",break:"Break — Dividir",mirror:"Mirror — Espelhar",array:"Matriz linear","rect-array":"Matriz retangular","polar-array":"Matriz polar",chamfer:"Chamfer — Chanfro",fillet:"Fillet — Curva segmentada"}).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select></label>
+        {trimActive?<TrimControls mode={trimMode} selectingBoundaries={trimSelectingBoundaries} boundaryCount={cadIds.length} extendEdges={trimExtendEdges} eraseUncut={trimEraseUncut} onEraseUncut={setTrimEraseUncut} selection={trimSelection} anchored={!!trimAnchor} previewError={trimPreviewError} completed={trimCompleted} onMode={setTrimMethod} onEdges={setTrimExtendEdges} onSelection={value=>{setTrimSelection(value);setTrimAnchor(null);}} onBoundaries={()=>{setCadIds([]);setTrimSelectingBoundaries(true);setTrimAnchor(null);}} onConfirmBoundaries={confirmTrimBoundaries} onUndo={undoCadCommand} onFinish={finishCadCommand} canUndo={usePlanStore.getState().history.length>0}/>:<>
         <small>{cadIds.length} selecionada(s). Clique para alternar seleção; Shift + arrastar para selecionar por área.</small>
-        <small>{cadOp==="trim"?"Selecione primeiro a parede a aparar, depois o limite; indique o trecho a remover.":cadOp==="extend"?"Primeiro a parede a estender, depois o limite.":cadOp==="break"?"Selecione uma parede e indique a divisão.":cadOp==="join"?"Selecione duas paredes colineares, no mesmo sentido.":cadOp==="mirror"?"Selecione paredes sem vínculos e indique dois pontos do eixo.":cadOp==="polar-array"?"Selecione paredes sem vínculos e indique o centro da matriz.":cadOp.includes("array")?"Selecione paredes sem vínculos e indique dois pontos da direção.":"Selecione duas paredes com quina comum."}</small>
+        <small>{cadOp==="extend"?"Primeiro a parede a estender, depois o limite.":cadOp==="break"?"Selecione uma parede e indique a divisão.":cadOp==="join"?"Selecione duas paredes colineares, no mesmo sentido.":cadOp==="mirror"?"Selecione paredes sem vínculos e indique dois pontos do eixo.":cadOp==="polar-array"?"Selecione paredes sem vínculos e indique o centro da matriz.":cadOp.includes("array")?"Selecione paredes sem vínculos e indique dois pontos da direção.":"Selecione duas paredes com quina comum."}</small>
         {(["array","rect-array","chamfer","fillet"].includes(cadOp))&&<label>{cadOp==="fillet"?"Raio (m)":"Distância (m)"}<input inputMode="decimal" value={cadDistance} onChange={e=>setCadDistance(e.target.value)}/></label>}
         {cadOp.includes("array")&&<label>Quantidade (inclui original)<input type="number" min="2" max="50" value={cadCount} onChange={e=>setCadCount(e.target.value)}/></label>}
         {cadOp==="rect-array"&&<label>Linhas<input type="number" min="1" max="20" value={cadRows} onChange={e=>setCadRows(e.target.value)}/></label>}
@@ -1017,102 +1155,14 @@ export function Editor2D({
         {cadPreviewError&&<small style={{color:"#b91c1c"}}>{cadPreviewError}</small>}
         <div className="cad-tools-row"><button type="button" onClick={copyCad}>Copiar</button><button type="button" onClick={pasteCad}>Colar no cursor</button></div>
         <div className="cad-tools-row"><button type="button" aria-pressed={wallSettings.osnap!==false} onClick={()=>usePlanStore.getState().updateWallSettings({osnap:wallSettings.osnap===false})}>OSNAP F3</button><button type="button" aria-pressed={!!wallSettings.ortho} onClick={()=>usePlanStore.getState().updateWallSettings({ortho:!wallSettings.ortho})}>ORTHO F8</button></div>
+        </>}
         <form onSubmit={e=>{e.preventDefault();submitCadCommand();}}><label>Comando CAD<input list="cad-command-list" placeholder="TR, EX, J, BR…" value={cadCommand} onChange={e=>setCadCommand(e.target.value)}/></label><datalist id="cad-command-list">{Object.keys(commandMap).map(cmd=><option key={cmd} value={cmd}/>)}</datalist><button type="submit">Executar</button></form>
         {cadLog.length>0&&<div className="cad-tools-log" aria-live="polite">{cadLog.map((line,i)=><div key={i}>{line}</div>)}</div>}
       </div>}
-      {offsetActive && (
-        <div
-          className="offset-tool-panel"
-          style={{
-            position: "absolute",
-            top: 12,
-            left: 12,
-            zIndex: 5,
-            width: 285,
-            maxWidth: "calc(100% - 24px)",
-            padding: 12,
-            boxSizing: "border-box",
-            background: "#fff",
-            border: "1px solid #dbe4df",
-            borderRadius: 9,
-            boxShadow: "0 4px 16px #26382e18",
-            fontSize: 12,
-            display: "grid",
-            gap: 9,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <b>Offset · Parede paralela</b>
-            <button type="button" onClick={offsetCancel} title="Cancelar (Esc)">
-              Fechar
-            </button>
-          </div>
-          <label style={{ display: "grid", gap: 4 }}>
-            Distância (m)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={offsetDistanceText}
-              aria-invalid={!offsetDistanceValid}
-              onChange={(event) => {
-                const value = event.target.value;
-                setOffsetDistanceText(value);
-                const parsed = Number(value.replace(",", "."));
-                if (value.trim() && Number.isFinite(parsed) && parsed > 0)
-                  setOffsetDistance(parsed);
-                else offsetUpdate(null);
-              }}
-              style={{ width: "100%", boxSizing: "border-box", padding: 7 }}
-            />
-          </label>
-          <label style={{ display: "grid", gap: 4 }}>
-            Referência da distância
-            <select
-              value={offsetSettings.reference}
-              onChange={(event) =>
-                setOffsetReference(
-                  event.target.value === "face" ? "face" : "center",
-                )
-              }
-            >
-              <option value="center">Entre eixos</option>
-              <option value="face">Entre faces</option>
-            </select>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={offsetSettings.repeat}
-              onChange={(event) => setOffsetRepeat(event.target.checked)}
-            />{" "}
-            Offset consecutivo
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={offsetSettings.copyOpenings}
-              onChange={(event) => setOffsetCopyOpenings(event.target.checked)}
-            />{" "}
-            Copiar portas e janelas
-          </label>
-          <small
-            role="status"
-            style={{ color: offsetDistanceValid ? "#17664f" : "#b91c1c" }}
-          >
-            {!offsetDistanceValid
-              ? "Informe uma distância maior que zero."
-              : offsetState.step === "select-source"
-                ? "1. Clique na parede original."
-                : "2. Mova o mouse e clique no lado desejado. Esc cancela."}
-          </small>
-        </div>
-      )}
+      {offsetActive&&<OffsetControls settings={offsetSettings} state={offsetState} distanceText={offsetDistanceText} distanceValid={offsetDistanceValid} measuring={offsetMeasuring} measureStarted={!!offsetMeasureStart} onMeasure={()=>{setOffsetMeasuring(v=>!v);setOffsetMeasureStart(null);usePlanStore.getState().cancelOffset();}} onDistance={value=>{
+        setOffsetDistanceText(value);const parsed=Number(value.replace(",","."));
+        if(value.trim()&&Number.isFinite(parsed)&&parsed>0){setOffsetDistance(parsed);offsetUpdate(pointer);}else offsetUpdate(null);
+      }} onReference={value=>{setOffsetReference(value);offsetUpdate(pointer);}} onRepeat={setOffsetRepeat} onCopyOpenings={value=>{setOffsetCopyOpenings(value);offsetUpdate(pointer);}} onOptions={value=>{setOffsetOptions(value);setOffsetMeasuring(false);setOffsetMeasureStart(null);offsetUpdate(value.distanceMode==="fixed"&&!(Number(offsetDistanceText.replace(",","."))>0)?null:pointer);}} onNewSource={()=>usePlanStore.getState().cancelOffset()} onUndo={undoCadCommand} onFinish={finishCadCommand} canUndo={usePlanStore.getState().history.length>0}/>}
       {verticalPlacement&&<div className="vertical-placement-tip">Clique na planta para posicionar {verticalPlacement.kind==='slab'?'a laje':'a escada'}. <button onClick={onVerticalCancel}>Cancelar · Esc</button></div>}
       <div className="canvas-status">
         <span>{building.levels.find(l=>l.id===building.activeId)?.name}</span>
@@ -1190,6 +1240,7 @@ export function Editor2D({
           position={screenPointer}
           length={wallDrawing.length}
           angle={wallDrawing.angle}
+          orthoActive={wallDrawing.orthoActive}
           segmentId={wallDrawing.segmentId}
           lengthInputRef={wallLengthInputRef}
           onLength={wallDrawing.setLength}

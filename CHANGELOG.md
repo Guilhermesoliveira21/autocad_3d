@@ -57,3 +57,15 @@
 
 - Nenhuma dependência foi adicionada nesta fase.
 - Alterações locais preexistentes de gráficos, mobiliário e paisagismo foram preservadas.
+
+## CAD profissional — TRIM, ORTHO e OFFSET
+- TRIM rápido e por limites, prévia de trechos, recorte central, seleção em lote, extensão com Shift.
+- ORTHO com eixos cardinais, OSNAP compatível, modificadores temporários e indicadores.
+- OFFSET fixo/por ponto, distância medida na planta, cópias sucessivas, camada de destino e proteção de geometria/vínculos.
+- Testes de domínio e store, documentação de uso.
+
+## Correção ORTHO — movimento e redimensionamento conectado
+- Corrigida a inclinação involuntária das paredes vizinhas quando uma parede ou extremidade é movida com ORTHO ligado.
+- Preservação dos eixos horizontais/verticais em cadeias de segmentos e junções T, com propagação das alterações e proteção de aberturas/camadas.
+- Prévia calculada a partir do início do gesto, suporte ao histórico e redimensionamento numérico/teclado; ORTHO OFF mantém movimento livre.
+- 17 novos testes de regressão (domínio e store).

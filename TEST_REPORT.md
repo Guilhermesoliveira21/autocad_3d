@@ -26,3 +26,21 @@ npm ci não executado: node_modules e lockfile existentes foram preservados; por
 Não foram executados testes E2E/visuais de navegador, stress GPU, nem reabertura de PDF/DXF/XLSX em leitores externos. A consulta ao Chrome CDP em 127.0.0.1:9224 falhou tanto no ambiente restrito quanto após autorização; não havia endpoint disponível. Os scripts existentes não foram executados contra dados pessoais.
 
 Aprovação dos testes unitários não significa homologação do produto completo, de fabricação ou de segurança SaaS.
+
+## Revisão TRIM / ORTHO / OFFSET
+- `npm run typecheck`: aprovado (TypeScript).
+- `npm test`: aprovado, 25 arquivos / 148 testes.
+- `npm run test:core`: aprovado, 15 regressões.
+- `npm run lint`: concluído sem erros; avisos existentes e avisos de hooks/React Compiler devem ser revisados em manutenção.
+- `npm run build`: aprovado (build Vite).
+- Novos casos automatizados: intervalos e divisão TRIM, limites, extensão, proteção de vínculos, bloqueio de camadas, seleção em lote, undo/redo, cômodos; OFFSET fixo/por ponto, referência, overlap, histórico e sequência; ORTHO, ângulos, OSNAP e modificadores.
+- Navegador: testes visuais e E2E interativos não executados, pois o executável Chromium/CDP operacional não está disponível neste ambiente. A homologação de cliques/atalhos e layout fica pendente.
+
+## Correção ORTHO — redimensionamento conectado
+- TypeScript: aprovado.
+- Vitest: 27 arquivos, 165 testes aprovados (17 novos: 12 domínio e 5 store).
+- Regressões de núcleo: 15 aprovadas.
+- Oxlint: aprovado sem erros, com avisos de manutenção remanescentes.
+- Build Vite: aprovado.
+- Casos: planta com dois cômodos, parede longa e divisória T, segmentos colineares separados, deslocamento horizontal/vertical, ORTHO OFF, prévia absoluta, alternância durante o gesto, undo/redo, cancelamento, medidas numéricas, teclado, camada bloqueada, abertura e limites de geometria. Ambientes automáticos medidos entre faces internas.
+- Teste visual ponta a ponta: pendente, executável Chromium/CDP não disponível neste ambiente.

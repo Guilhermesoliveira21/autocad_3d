@@ -60,3 +60,9 @@ Criados: src/features/import-export/validators/projectValidator.test.ts; AUDIT_R
 Dependências adicionadas: nenhuma. Decisão: manter modelo, unidade interna, chave e versão de persistência; ampliar validação incrementalmente. Não houve deploy, publicação ou alteração da cópia mkl.
 
 Próxima etapa: concluir auditoria dos caminhos de persistência/recuperação, introduzir quarentena sem perda dos dados originais e testes de falha/quota; completar contratos de importação; depois executar homologação em navegador isolado. A auditoria completa, segurança SaaS e prontidão de fabricação não estão aprovadas.
+
+## Revisão CAD
+Critérios: prévia e confirmação coerentes, corte pontual e central, limites explícitos ou automáticos, proteção de vínculos, histórico atômico e cômodos sincronizados; paralelas fixas/por ponto e múltiplas, bloqueio de duplicatas/camadas; restrição ortogonal aplicável às paredes e medição. Cobertura de domínio/store adicionada; experiência visual não homologada por indisponibilidade de Chromium/CDP funcional.
+
+## Correção de regressão ORTHO — paredes conectadas
+Critérios: duas salas lado a lado permanecem fechadas e em esquadro ao deslocar a base/lateral com ORTHO ON; divisórias T acompanham e segmentos colineares não inclinam; OFF mantém inclinação livre; histórico, cancelamento, abertura, camada bloqueada e limites geométricos preservados. Testes de domínio e store aprovados; interação visual Chromium/CDP não homologada nesta execução.

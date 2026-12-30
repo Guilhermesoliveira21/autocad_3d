@@ -18,3 +18,9 @@ A Fase 1 continua em desenvolvimento. A entrega atual valida correções delimit
 - As três revisões delegadas ficaram bloqueadas sem retorno de leitura; a auditoria especializada independente não foi concluída.
 - Exportação coletiva de peças não integra a verificação de sobreposição de freeParts.ts; não deve ser tratada como validação de fabricação.
 - Trocar de pavimento limpa o histórico de undo/redo; histórico global entre pisos não está implementado.
+
+## Comandos CAD
+A edição contempla paredes retas 2D, não todos os tipos de entidade, opções de AutoCAD, UCS arbitrário, contornos contínuos ou projeção 3D. Fence e crossing usam dois pontos. ORTHO não restringe todas as ferramentas de decoração. O recorte de vínculos é bloqueado deliberadamente. Teste visual em navegador/CDP permanece pendente neste ambiente.
+
+## Restrições de movimento ORTHO
+A restrição conserva o eixo das paredes originalmente cardinais e as junções L/T/colineares reconhecidas no modelo; não corrige automaticamente uma diagonal antiga, não constitui solucionador paramétrico de toda a planta e não aplica restrições aos móveis/áreas manuais. Com modo conectado desativado, a propagação a paredes vizinhas é intencionalmente desativada. A validação visual no navegador continua pendente.

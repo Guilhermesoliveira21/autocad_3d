@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 /** Focus containment and restoration for a mounted modal; does not alter its data. */
 export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boolean, onClose: () => void) {
-  const ref = useRef<T>(null), close = useRef(onClose), opener = useRef<HTMLElement | null>(null)
+  const ref = useRef<T>(null), close = useRef(onClose), opener = useRef<HTMLElement | null>(null), generation = useRef({ value: 0 })
   useEffect(() => { close.current = onClose }, [onClose])
   useEffect(() => {
     if (!open) return
+    const lifecycle = generation.current
+    const currentGeneration = ++lifecycle.value
     const dialog = ref.current
     if (!dialog) return
     if (document.activeElement instanceof HTMLElement && !dialog.contains(document.activeElement)) opener.current = document.activeElement
@@ -21,7 +23,7 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boo
       }
     }
     document.addEventListener('keydown', key, true)
-    return () => { document.removeEventListener('keydown', key, true); if (previous?.isConnected) queueMicrotask(() => { if (!dialog.isConnected && previous.isConnected) previous.focus() }) }
+    return () => { document.removeEventListener('keydown', key, true); if (previous?.isConnected) queueMicrotask(() => { if (lifecycle.value === currentGeneration && previous.isConnected) previous.focus() }) }
   }, [open])
   return ref
 }

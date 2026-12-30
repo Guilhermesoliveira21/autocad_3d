@@ -2,7 +2,7 @@ import { importExchangeService } from './features/import-export/services/ImportE
 import { shapeArea, shapePerimeter } from "./features/geometry/roomShape";
 import { VerticalPanel } from "./features/vertical/VerticalPanel";
 import { vertical, type VerticalPlacement } from "./features/vertical/model";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { paths } from "./app/router/paths";
@@ -166,7 +166,7 @@ export default function AppRoot({
   const [projectsOpen, setProjectsOpen] = useState(false),
     [toast, setToast] = useState("");
   const leftOpen = prefs.leftOpen, rightOpen = prefs.rightOpen;
-  const setLeftOpen = (value: boolean | ((open: boolean) => boolean)) => setPrefs(old => ({...old, leftOpen: typeof value === 'function' ? value(old.leftOpen) : value}));
+  const setLeftOpen = useCallback((value: boolean | ((open: boolean) => boolean)) => setPrefs(old => ({...old, leftOpen: typeof value === 'function' ? value(old.leftOpen) : value})), [setPrefs]);
   const setRightOpen = (value: boolean | ((open: boolean) => boolean)) => setPrefs(old => ({...old, rightOpen: typeof value === 'function' ? value(old.rightOpen) : value}));
   const projectDialog = useDialogFocus(projectsOpen, () => setProjectsOpen(false));
   const toastTimer = useRef<number | null>(null);
@@ -227,7 +227,7 @@ export default function AppRoot({
     window.addEventListener("arqplan:open-library", openLibrary);
     return () =>
       window.removeEventListener("arqplan:open-library", openLibrary);
-  }, []);
+  }, [setLeftOpen]);
   const [editingPlannedId, setEditingPlannedId] = useState<string | null>(null);
   const [replacementId, setReplacementId] = useState("");
   const [replacementOwnerId, setReplacementOwnerId] = useState("");
@@ -386,7 +386,8 @@ export default function AppRoot({
         state.setTool("select");
         return;
       }
-      if (editing || e.altKey) return;
+      if (e.altKey) return;
+      if (editing && !(state.tool === "wall" && key === "f8")) return;
       if(!command && key==="f2" && view==="2d" && !electricalMode){e.preventDefault();commandRef.current?.focus();return;}
       if (!command && view === "2d" && (key === "f3" || key === "f8")) {
         e.preventDefault(); if(e.repeat)return;
@@ -493,6 +494,10 @@ export default function AppRoot({
   const executeCommand = (raw:string) => {
     const cmd=raw.trim().toUpperCase(); if(!cmd)return;
     if(!canCad){setCommandFeedback("Comandos CAD disponíveis no editor 2D, sem operação em andamento.");return;}
+    const activeOptions=["QUICK","STANDARD","FENCE","CROSSING","EDGE","THROUGH","DISTANCE","MULTIPLE","ERASE","LAYER","UNDO","EXIT"];
+    if((store.tool==="cad"||store.tool==="offset")&&(activeOptions.includes(cmd)||(store.tool==="offset"&&Number.isFinite(Number(cmd.replace(",",".")))&&Number(cmd.replace(",","."))>0))){
+      window.dispatchEvent(new CustomEvent("arqplan:cad-command",{detail:cmd}));setCommandFeedback(cmd);setCommand("");return;
+    }
     const shortcut=tools.find(t=>t.key===cmd || t.id.toUpperCase()===cmd);
     if(shortcut){chooseTool(shortcut.id);setCommandFeedback(shortcut.label);}
     else if(cmd==="GRID"||cmd==="SNAP"){store.setSnap(!store.snap);setCommandFeedback("Ajuste à grade alternado");}
@@ -2281,7 +2286,7 @@ export default function AppRoot({
         <span className="tool-spacer"/>
         <button type="button" aria-pressed={store.snap} disabled={view!=="2d"} onClick={()=>store.setSnap(!store.snap)} title="Ajuste à grade"><Grid3X3 size={13}/> SNAP</button>
         <button type="button" aria-pressed={store.wallSettings.osnap!==false} disabled={view!=="2d"} onClick={()=>store.updateWallSettings({osnap:store.wallSettings.osnap===false})} title="Snap de objetos (F3)">OSNAP <kbd>F3</kbd></button>
-        <button type="button" aria-pressed={!!store.wallSettings.ortho} disabled={view!=="2d"} onClick={()=>store.updateWallSettings({ortho:!store.wallSettings.ortho})} title="Desenho ortogonal (F8)">ORTHO <kbd>F8</kbd></button>
+        <button type="button" aria-pressed={!!store.wallSettings.ortho} disabled={view!=="2d"} onClick={()=>store.updateWallSettings({ortho:!store.wallSettings.ortho})} title="Restrição ortogonal (F8; Shift inverte temporariamente)">ORTHO {store.wallSettings.ortho?"ON":"OFF"} <kbd>F8</kbd></button>
         <span className="pro-grid-size">Grade: {(store.gridSize/80).toFixed(2)} m</span>
         <button type="button" onClick={()=>setPrefs(old=>({...old,dark:!old.dark}))} title={prefs.dark?"Tema claro":"Tema escuro"} aria-label={prefs.dark?"Tema claro":"Tema escuro"}>{prefs.dark?<Sun size={16}/>:<Moon size={16}/>}</button>
         <button type="button" onClick={()=>void toggleFullscreen()} title="Tela cheia" aria-label="Tela cheia" aria-pressed={fullscreen}><Maximize size={16}/></button>

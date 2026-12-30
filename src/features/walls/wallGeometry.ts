@@ -169,8 +169,7 @@ export function calculateWallOffset(
     settings.mode !== "wall" ||
     !Number.isFinite(length) ||
     length < EPSILON ||
-    !Number.isFinite(settings.distance) ||
-    settings.distance <= 0 ||
+    (settings.distanceMode !== "through" && (!Number.isFinite(settings.distance) || settings.distance <= 0)) ||
     !Number.isFinite(point.x) ||
     !Number.isFinite(point.y) ||
     !Number.isFinite(wall.thickness) ||
@@ -184,7 +183,7 @@ export function calculateWallOffset(
   const sign = signed > 0 ? 1 : -1;
   // Both walls have the same thickness; face gap excludes both half-widths.
   const displacement =
-    settings.distance + (settings.reference === "face" ? wall.thickness : 0);
+    settings.distanceMode === "through" ? Math.abs(signed) : settings.distance + (settings.reference === "face" ? wall.thickness : 0);
   const translation = multiply(normal, sign * displacement);
   const start = add(wall.start, translation);
   const end = add(wall.end, translation);
@@ -193,7 +192,7 @@ export function calculateWallOffset(
     sourceWallId: wall.id,
     start,
     end,
-    distance: settings.distance,
+    distance: settings.distanceMode === "through" ? Math.abs(signed) : settings.distance,
     side: sign > 0 ? "right" : "left",
     valid: true,
   };
@@ -1100,6 +1099,11 @@ const cadPoint = (p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y);
 const cadParameter = (p: Point, w: Wall) => dot(subtract(p,w.start),subtract(w.end,w.start)) / dot(subtract(w.end,w.start),subtract(w.end,w.start));
 const cadStyle = (w: Wall) => { const {id: _id, name: _name, start: _start, end: _end, ...style} = w; return JSON.stringify(style); };
 export function cadEdit(project: Project, req: CadRequest, uid: () => string): CadResult {
+  if(req.operation==="trim"){
+    const [wallId,...boundaryIds]=req.ids;const point=req.points[0];
+    if(!wallId||!boundaryIds.length||!point)return cadFail("Selecione a parede, o limite e o trecho.");
+    return trimWallEdits(project,[{wallId,point,boundaryIds}],uid);
+  }
   const ids = [...new Set(req.ids)];
   const walls = ids.map(id => project.walls.find(w=>w.id===id));
   if (!walls.length || walls.some(w=>!w)) return cadFail("Selecione paredes válidas.");
@@ -1134,19 +1138,13 @@ export function cadEdit(project: Project, req: CadRequest, uid: () => string): C
   const requireTwo = () => {if(selected.length!==2) cadFail("Selecione exatamente duas paredes.");};
   const remove = new Set<string>();
   switch(req.operation) {
-    case "trim": case "extend": {
-      requireTwo(); if (req.operation === "trim" && !p) return cadFail("Clique no trecho da primeira parede.");
+    case "extend": {
+      requireTwo();
       const hit=intersectLines(a.start,a.end,b.start,b.end); if(!hit) return cadFail("Paredes paralelas.");
       const t=cadParameter(hit,a), u=cadParameter(hit,b);
       if(u < -EPSILON || u > 1+EPSILON) return cadFail("A interseção não está na parede limite.");
-      let w:Wall;
-      if(req.operation==="trim") {
-        if(t<=EPSILON||t>=1-EPSILON) return cadFail("A interseção precisa estar dentro da parede.");
-        w=cadParameter(p,a)<t?{...a,start:hit}:{...a,end:hit};
-      } else {
-        if(t>=0&&t<=1) return cadFail("A parede já alcança o limite.");
-        w=t<0?{...a,start:hit}:{...a,end:hit};
-      }
+      if(t>=0&&t<=1) return cadFail("A parede já alcança o limite.");
+      const w=t<0?{...a,start:hit}:{...a,end:hit};
       replace(a,[w]);remove.add(a.id);result=[w];break;
     }
     case "break": {
@@ -1219,4 +1217,165 @@ export function cadEdit(project: Project, req: CadRequest, uid: () => string): C
     next.walls.push(w);
   }
   return {project:next,ids:result.map(w=>w.id)};
+}
+
+/** CAD TRIM / EXTEND for straight architectural wall axes. */
+export type TrimRequest = {
+  wallId: string;
+  point: Point;
+  boundaryIds: string[];
+  extendEdges?: boolean;
+  extendTarget?: boolean;
+  eraseUncut?: boolean;
+};
+export type TrimPlan = { wall: Wall; keep: {start:Point;end:Point}[]; removed: {start:Point;end:Point} | null };
+const interpolateWall = (w: Wall, t: number): Point => add(w.start,multiply(subtract(w.end,w.start),t));
+
+/** Trim the clicked interval between adjacent intersections, or extend the chosen end. */
+export function planWallTrim(project: Project, request: TrimRequest): TrimPlan {
+  const wall = project.walls.find(w=>w.id===request.wallId);
+  if(!wall || !cadPoint(request.point) || calculateWallLength(wall)<MIN_WALL_LENGTH) return cadFail("Selecione uma parede válida.");
+  if(project.layers?.some(l=>l.id===(wall.layerId??"walls")&&l.locked)) return cadFail("Parede em camada bloqueada.");
+  const len = calculateWallLength(wall);
+  const tolerance = GEOMETRY_TOLERANCE / len;
+  const hits:number[]=[];
+  const boundaries=new Set(request.boundaryIds);
+  for(const boundary of project.walls){
+    if(boundary.id===wall.id||!boundaries.has(boundary.id))continue;
+    const hit=intersectLines(wall.start,wall.end,boundary.start,boundary.end);
+    if(!hit)continue;
+    const t=cadParameter(hit,wall),u=cadParameter(hit,boundary);
+    if(!Number.isFinite(t)||!Number.isFinite(u))continue;
+    if(!request.extendEdges&&(u < -EPSILON || u > 1+EPSILON))continue;
+    if(!hits.some(x=>Math.abs(x-t)<=tolerance))hits.push(t);
+  }
+  hits.sort((a,b)=>a-b);
+  const pick=clamp(cadParameter(request.point,wall),0,1);
+  if(request.extendTarget){
+    const before=pick<.5;
+    const t=before?hits.filter(x=>x < -tolerance).at(-1):hits.find(x=>x>1+tolerance);
+    if(t===undefined)return cadFail("Nenhum limite encontrado na direção escolhida.");
+    return {wall,keep:[{start:before?interpolateWall(wall,t):wall.start,end:before?wall.end:interpolateWall(wall,t)}],removed:null};
+  }
+  const cuts=hits.filter(t=>t>tolerance&&t<1-tolerance);
+  if(!cuts.length){
+    if(request.eraseUncut)return {wall,keep:[],removed:{start:wall.start,end:wall.end}};
+    return cadFail("Nenhuma interseção interna. A parede será preservada.");
+  }
+  if(cuts.some(t=>Math.abs(t-pick)<=tolerance))return cadFail("Clique no trecho ao lado da interseção, não sobre ela.");
+  const lo=cuts.filter(t=>t<pick).at(-1)??0;
+  const hi=cuts.find(t=>t>pick)??1;
+  const keep:TrimPlan["keep"]=[];
+  if(lo>0)keep.push({start:wall.start,end:interpolateWall(wall,lo)});
+  if(hi<1)keep.push({start:interpolateWall(wall,hi),end:wall.end});
+  if(keep.some(w=>calculateWallLength(w)<MIN_WALL_LENGTH))return cadFail("O recorte deixaria uma parede menor que 10 cm.");
+  return {wall,keep,removed:{start:interpolateWall(wall,lo),end:interpolateWall(wall,hi)}};
+}
+
+/** Applies all requested edits atomically; preserve attached objects at world positions. */
+export function trimWallEdits(project:Project, requests:TrimRequest[], uid:()=>string):CadResult {
+  if(!requests.length||requests.length>500)return cadFail("Selecione de 1 a 500 trechos.");
+  if(new Set(requests.map(r=>r.wallId)).size!==requests.length)return cadFail("Selecione um trecho por parede em cada operação.");
+  // All cut boundaries are evaluated against the original drawing. Only linked
+  // collections are cloned; a rejected batch cannot change the original project.
+  const plans=requests.map(request=>planWallTrim(project,request));
+  const next:Project={...project,walls:[...project.walls],openings:(project.openings??[]).map(o=>({...o})),electricalPoints:(project.electricalPoints??[]).map(o=>({...o}))};
+  const replacements=new Map<string,Wall[]>();
+  const ids:string[]=[];
+  const locked=(entity:{layerId?:string},fallback:string)=>next.layers?.some(l=>l.id===(entity.layerId??fallback)&&l.locked);
+  for(const plan of plans){
+    const pieces=plan.keep.map((segment,index)=>({...structuredClone(plan.wall),...segment,id:index===0?plan.wall.id:uid(),name:index===0?plan.wall.name:plan.wall.name+" — 2"}));
+    for(const item of [...next.openings,...next.electricalPoints].filter(o=>o.wallId===plan.wall.id)){
+      if(locked(item,"sillHeight" in item?(item.kind==="door"?"doors":"windows"):(item.kind==="light"?"lighting":"electrical")))return cadFail("Há um elemento vinculado em camada bloqueada.");
+      const center=interpolateWall(plan.wall,item.offset);
+      const piece=pieces.find(p=>{const t=cadParameter(center,p),length=calculateWallLength(p);return t*length>=item.width/2-GEOMETRY_TOLERANCE&&(1-t)*length>=item.width/2-GEOMETRY_TOLERANCE;});
+      if(!piece)return cadFail("O recorte atingiria uma porta, janela ou componente elétrico.");
+      item.wallId=piece.id;item.offset=cadParameter(center,piece);
+    }
+    replacements.set(plan.wall.id,pieces);
+    ids.push(...pieces.map(p=>p.id));
+  }
+  next.walls=next.walls.flatMap(w=>replacements.get(w.id)??[w]);
+  for(const piece of [...replacements.values()].flat()){
+    const error=validateWallGeometry(next,piece);
+    if(error)return cadFail(error);
+    if(next.walls.some(w=>w.id!==piece.id&&sameWallAxis(w,piece)))return cadFail("A operação criaria uma parede duplicada.");
+  }
+  return {project:next,ids};
+}
+export function sameWallAxis(a:Pick<Wall,"start"|"end">,b:Pick<Wall,"start"|"end">):boolean{
+  return (samePoint(a.start,b.start,GEOMETRY_TOLERANCE)&&samePoint(a.end,b.end,GEOMETRY_TOLERANCE))||(samePoint(a.start,b.end,GEOMETRY_TOLERANCE)&&samePoint(a.end,b.start,GEOMETRY_TOLERANCE));
+}
+
+/** Detect overlapping collinear wall axes, including partial duplicates. */
+export function overlappingWallAxis(a:Pick<Wall,"start"|"end">,b:Pick<Wall,"start"|"end">):boolean{
+  const direction=calculateWallDirection(a),normal=calculateWallNormal(a),len=calculateWallLength(a);
+  if(len<MIN_WALL_LENGTH)return false;
+  if(Math.abs(dot(subtract(b.start,a.start),normal))>GEOMETRY_TOLERANCE||Math.abs(dot(subtract(b.end,a.start),normal))>GEOMETRY_TOLERANCE)return false;
+  const u=dot(subtract(b.start,a.start),direction),v=dot(subtract(b.end,a.start),direction);
+  return Math.min(len,Math.max(u,v))-Math.max(0,Math.min(u,v))>GEOMETRY_TOLERANCE;
+}
+
+export function constrainOrtho(origin:Point,target:Point):Point {
+  return Math.abs(target.x-origin.x)>=Math.abs(target.y-origin.y)?{x:target.x,y:origin.y}:{x:origin.x,y:target.y};
+}
+export const orthoAngle = (angle:number):number => normalizeAngle(Math.round(angle/90)*90);
+export const isOrthoActive = (enabled:boolean|undefined,shift:boolean,alt=false):boolean=>!alt&&(Boolean(enabled)!==shift);
+/** Object snaps may refine distance but cannot break the current orthogonal axis. */
+export function orthoSnap(origin:Point,pointer:Point,walls:Wall[],tolerance:number,objectSnap:boolean):{point:Point;snapped:boolean}{
+  const target=constrainOrtho(origin,pointer);
+  if(!objectSnap)return {point:target,snapped:false};
+  const horizontal=target.y===origin.y;
+  const axisEnd=horizontal?{x:origin.x+1,y:origin.y}:{x:origin.x,y:origin.y+1};
+  let best=target,bestDistance=tolerance;
+  for(const wall of walls){
+    const midpoint=calculateWallCenter(wall);
+    const hit=intersectLines(origin,axisEnd,wall.start,wall.end);
+    const candidates=[wall.start,wall.end,midpoint];
+    if(hit){const t=cadParameter(hit,wall);if(t>=-EPSILON&&t<=1+EPSILON)candidates.push(hit);}
+    for(const candidate of candidates){
+      if(Math.abs(horizontal?candidate.y-origin.y:candidate.x-origin.x)>GEOMETRY_TOLERANCE)continue;
+      const aligned=horizontal?{x:candidate.x,y:origin.y}:{x:origin.x,y:candidate.y};
+      const d=pointDistance(aligned,pointer);
+      if(d<=bestDistance&&pointDistance(aligned,origin)>GEOMETRY_TOLERANCE){best=aligned;bestDistance=d;}
+    }
+  }
+  return {point:best,snapped:best!==target};
+}
+
+/** Preview and commit share this exact validation. */
+export function offsetWallError(project:Project,source:Wall,preview:OffsetPreview,settings:OffsetSettings):string {
+  const layerId=settings.layerMode==="current"?(project.activeLayerId??"walls"):(source.layerId??"walls");
+  if(project.layers?.some(l=>l.locked&&(l.id===(source.layerId??"walls")||l.id===layerId)))return "A camada de origem ou destino está bloqueada.";
+  const candidate={...source,id:"__offset_preview__",start:preview.start,end:preview.end,layerId};
+  const error=validateWallGeometry(project,candidate);
+  if(error)return error;
+  if(project.walls.some(w=>w.id!==source.id&&overlappingWallAxis(w,candidate)))return "Já existe uma parede sobre esse eixo.";
+  if(overlappingWallAxis(source,candidate))return "Distância insuficiente.";
+  const openings=(project.openings??[]).filter(o=>o.wallId===source.id);
+  if(settings.eraseSource&&(openings.length||(project.electricalPoints??[]).some(o=>o.wallId===source.id)))return "Não é possível apagar a origem com aberturas ou componentes vinculados.";
+  if(settings.copyOpenings&&openings.some(o=>project.layers?.some(l=>l.locked&&l.id===(o.layerId??(o.kind==="door"?"doors":"windows")))))return "Uma abertura está em camada bloqueada.";
+  return "";
+}
+
+/** Two-point selection for TRIM: line fence or crossing rectangle. */
+export function trimSelectionPoints(walls:Wall[],a:Point,b:Point,mode:"fence"|"crossing"):{wallId:string;point:Point}[]{
+  if(!cadPoint(a)||!cadPoint(b)||pointDistance(a,b)<GEOMETRY_TOLERANCE)return [];
+  const picks:{wallId:string;point:Point;order:number}[]=[];
+  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);
+  const corners=[{x:minX,y:minY},{x:maxX,y:minY},{x:maxX,y:maxY},{x:minX,y:maxY}];
+  for(const wall of walls){
+    if(mode==="fence"){
+      const hit=intersectSegments(a,b,wall.start,wall.end);
+      if(hit)picks.push({wallId:wall.id,point:hit.point,order:hit.t});
+    }else{
+      const inside=(p:Point)=>p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY;
+      const values:number[]=[];
+      if(inside(wall.start))values.push(0);
+      if(inside(wall.end))values.push(1);
+      for(let i=0;i<4;i++){const hit=intersectSegments(wall.start,wall.end,corners[i],corners[(i+1)%4]);if(hit)values.push(hit.t);}
+      if(values.length){const first=Math.min(...values),last=Math.max(...values);picks.push({wallId:wall.id,point:interpolateWall(wall,(first+last)/2),order:pointDistance(a,interpolateWall(wall,first))});}
+    }
+  }
+  return picks.sort((x,y)=>x.order-y.order).map(({wallId,point})=>({wallId,point}));
 }

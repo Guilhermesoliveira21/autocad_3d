@@ -17,3 +17,9 @@ O cliente Axios em src/services/api/client.ts apenas prepara chamadas. Não impl
 ## Decisão desta etapa
 
 Manter React, Konva, Three.js, Zustand e a chave/versão da persistência. Coleções ausentes de projetos antigos recebem arrays vazios sem mutar o objeto de entrada. Coleções explicitamente corrompidas não são convertidas silenciosamente em arrays vazios. Ver docs/adr/0001-validacao-incremental.md.
+
+## Edição CAD de paredes
+O domínio em `features/walls/wallGeometry.ts` concentrou planejamento de TRIM, recorte/split de segmentos, validação de offset, restrição ortogonal e encaixe de objetos no eixo. Os painéis `features/cad/CadCommandPanels.tsx` e a máquina de estados em `Editor2D.tsx` controlam interação e prévias. A store executa a mudança atômica, histórico e sincronização de ambientes. Não altera persistência.
+
+## ORTHO na edição de paredes conectadas
+O módulo `features/walls/orthoMovement.ts` resolve os deslocamentos independentes dos grupos de coordenadas X/Y. Liga as extremidades coincidentes e o eixo constante de paredes cardinais, e trata extremidade sobre interior de parede (junção T). Usa a geometria original de cada interação para calcular a prévia absoluta; a store mantém undo/redo e sincroniza ambientes na confirmação. O arraste livre anterior permanece no caminho OFF.
